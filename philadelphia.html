@@ -1843,7 +1843,10 @@ async function fetchBus(){
         const row=el("div","row");
         const b=el("div","badge", p.RouteID); b.style.background="#2563eb";
         const mid=el("div"); mid.appendChild(el("div","dest", p.DirectionText||"—"));
-        const schedT=schedByRoute[p.RouteID];
+        /* This bus's own timetable slot, matched by TripID. It used to be the
+           route's NEXT scheduled time, so a bus 29 minutes out read "sched 11:06"
+           beside a live 11:33 — two different trips on one row. No match, no claim. */
+        const schedT=scheduledForTrip(sched.ScheduleArrivals||[], p.TripID);
         mid.appendChild(el("div","sub", schedT?`sched ${schedT}`:""));
         const times=el("div","times");
         const live=el("div","live", countdownText(p.Minutes)); live.classList.add("eta", etaClass(p.Minutes));
@@ -1866,6 +1869,11 @@ async function fetchBus(){
   if(!any) box.appendChild(el("div","empty","No buses predicted at nearby stops right now."));
   $("#busCount").textContent = state.busStops.length? `${state.busStops.length} stops nearby` : "";
   fitList(box);
+}
+function scheduledForTrip(arrivals, tripId){
+  if(!tripId) return null;
+  const a=arrivals.find(x=>x.TripID===tripId), t=a && Date.parse(a.ScheduleTime);
+  return t ? new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : null;
 }
 function nextScheduledByRoute(arrivals){
   const now=Date.now(), out={};
