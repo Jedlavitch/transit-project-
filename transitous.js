@@ -322,7 +322,11 @@
            not started yet and has no position worth drawing. */
         arrival: !!(t.place && !t.place.departure && t.place.arrival),
       };
-    }).filter(x => x.when).sort((a, b) => a.when - b.when).filter((x, i, all) => {
+    /* Germany's DELFI feed sends some realtime-only trips ("…COMPOSED…" ids) with
+       mode OTHER and a "?" for a line: no mode, no number, nothing a rider can
+       board by. They used to sit in the bus card captioned "Train". Seen at
+       Stuttgart Staatsgalerie and Köln Hbf, 28 Nov 2026. */
+    }).filter(x => x.when && !(x.mode === "OTHER" && !x.route)).sort((a, b) => a.when - b.when).filter((x, i, all) => {
       /* Trenitalia publishes some long-distance trains twice under two trip ids
          (FR 8526 to Bolzano listed itself twice at Termini). Identical line,
          destination and minute is one train as far as a passenger can tell. */

@@ -43,10 +43,15 @@
     } catch (_) { return root.state || null; }
   }
   function pool() {
-    if (root.TBDep && root.TBDep.all) { try { return root.TBDep.all() || []; } catch (_) {} }
-    var st = boardState(), by = (st && st._depBy) || {}, out = [];
-    for (var k in by) if (Array.isArray(by[k])) out = out.concat(by[k]);
-    return out;
+    var out = null;
+    if (root.TBDep && root.TBDep.all) { try { out = root.TBDep.all() || []; } catch (_) {} }
+    if (!out) {
+      var st = boardState(), by = (st && st._depBy) || {}; out = [];
+      for (var k in by) if (Array.isArray(by[k])) out = out.concat(by[k]);
+    }
+    // the same rule the card samples by: one numbered train has no wait to report
+    var one = root.TBOnTime && root.TBOnTime.oneTrain;
+    return one ? out.filter(function (d) { return !one(d); }) : out;
   }
 
   /* ---- registering so it can be switched off --------------------------------

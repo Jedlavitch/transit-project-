@@ -64,6 +64,8 @@
         mode: d.mode || "", stop: String(d.stop), route: d.route == null ? "" : String(d.route),
         dest: d.dest == null ? "" : String(d.dest), min: m,
         color: d.color || "#556", live: !!d.live, at: Date.now(),
+        // which card fed it: ontime.js leaves "ld"/"intl" out of wait figures
+        bucket: key,
         // minutes behind the operator's own schedule, where the feed says so
         late: (d.late == null || !isFinite(+d.late)) ? null : Math.round(+d.late),
       });

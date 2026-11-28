@@ -59,7 +59,22 @@
   function pool() {
     var st = boardState(), by = (st && st._depBy) || {}, out = [];
     for (var k in by) if (Array.isArray(by[k])) out = out.concat(by[k]);
-    return out;
+    return out.filter(function (d) { return !oneTrain(d); });
+  }
+  /* A wait is the gap between vehicles on a line that repeats. FR 9657, ICE 24
+     or a Nightjet is one train under its own number, so "the next FR 9657" is
+     just a countdown to that train. Measured as a wait, it put "Typical wait
+     18 min" on Roma Termini, a station with a metro every two minutes.
+     So the European boards' long-distance and international cards ("ld",
+     "intl", tagged by departures.js) are left out whole -- even Zurich's
+     hourly IC8 is not what a station's typical wait means. Elsewhere, a train
+     carrying a 3+ digit number (Amtrak 171) is one train; US boards file the
+     rest under their line ("Northeast Corridor"), and bus numbers like M101
+     are lines, so buses are never caught by this. */
+  function oneTrain(d) {
+    if (!d) return false;
+    if (d.bucket === "ld" || d.bucket === "intl") return true;
+    return d.mode === "train" && /\d{3,}/.test(String(d.route || ""));
   }
 
   /* ---- registration (see interesting.js for the long version) ------------- */
@@ -2190,6 +2205,7 @@
   root.TBOnTime = {
     onData: onData,
     stats: statsFor,
+    oneTrain: oneTrain,
     deep: deepStats,
     late: recordLate,
     lateStats: lateStats,
