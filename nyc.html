@@ -2160,6 +2160,81 @@ async function drawSubwayRoutes(){
     }).addTo(state.subwayRouteLayer);
   }
 }
+/* Real departures for the shared pool (departures.js, and the app's route
+   cards): each live trip's remaining stops at the stations near you, with
+   where that trip ends. The cards above list trains near you instead
+   ("Approaching 23 St"), which has no destination and is timed to wherever
+   the train is now, so feeding those made every route read "— · Now".
+   `place(stopId)` -> {name, lat, lon} or null; `line(update)` -> the label. */
+function liveDepartures(updates, place, line, o){
+  const now=Date.now()/1000, here=state.loc, out=[], dist={};
+  if(!updates || !here) return out;
+  const near=id=>{
+    if(id in dist) return dist[id];
+    const p=place(id);
+    return dist[id] = p ? haversine(here,{lat:p.lat,lon:p.lon}) : Infinity;
+  };
+  // The stations to cover: those within reach, else at least the nearest few.
+  const ids=new Set();
+  for(const k in updates) (updates[k].stops||[]).forEach(s=>{ if(s.stopId) ids.add(s.stopId); });
+  const byDist=[...ids].filter(id=>near(id)<Infinity).sort((a,b)=>near(a)-near(b));
+  const want=new Set(byDist.filter((id,i)=>near(id)<=o.km || i<o.nearest));
+  for(const k in updates){
+    const u=updates[k], st=(u.stops||[]).filter(s=>s.stopId && s.timeSec);
+    if(st.length<2) continue;
+    const end=place(st[st.length-1].stopId), label=line(u);
+    if(!end || !label) continue;
+    for(let i=0;i<st.length-1;i++){
+      const s=st[i];
+      if(!want.has(s.stopId) || s.timeSec<now-30 || s.timeSec>now+o.horizon) continue;
+      const p=place(s.stopId);
+      if(!p || p.name===end.name) continue;
+      out.push({ mode:o.mode, stop:p.name, lat:p.lat, lon:p.lon, route:label, dest:end.name,
+        min:Math.max(0,Math.round((s.timeSec-now)/60)), color:o.color(label), live:true,
+        late:s.delaySec!=null ? Math.round(s.delaySec/60) : null });
+    }
+  }
+  // The next few of each route and direction at each station, not the first
+  // N overall: a flat cap fills up with trains due this minute.
+  const seen={};
+  return out.sort((a,b)=>a.min-b.min).filter(d=>{
+    const k=d.stop+"|"+d.route+"|"+d.dest; return (seen[k]=(seen[k]||0)+1)<=4; });
+}
+/* The whole subway's stations (the timetable bundle only covers central
+   stations, so a train bound for Far Rockaway would have no destination).
+   Platform ids are the station id plus N/S. Names the MTA reuses ("23 St",
+   "86 St") get their lines added, as on the signs, so two never merge. */
+async function ensureSubwayStations(){
+  if(state.subwayStations) return state.subwayStations;
+  try{ state.subwayStations=(await getJSON("mta-stations.json", 20000)).stations||null; }catch(e){}
+  return state.subwayStations;
+}
+function subwayPlaceFn(all, updates){
+  // Lines seen at each station, kept across reads so a name doesn't change
+  // when one of its lines stops for the night.
+  const lines=state.subwayLinesAt=state.subwayLinesAt||{}, count={};
+  for(const k in updates){ const r=subwayLine(updates[k].routeId);
+    (updates[k].stops||[]).forEach(s=>{ const id=String(s.stopId||"").replace(/[NS]$/,""); (lines[id]=lines[id]||new Set()).add(r); }); }
+  for(const id in all) count[all[id].n]=(count[all[id].n]||0)+1;
+  const memo={};
+  return stopId=>{
+    const id=String(stopId).replace(/[NS]$/,"");
+    if(id in memo) return memo[id];
+    const st=all[id];
+    if(!st) return memo[id]=null;
+    let name=st.n;
+    if(count[name]>1 && lines[id]) name+=` (${[...lines[id]].filter(Boolean).sort().join(" ")})`;
+    return memo[id]={ name, lat:st.lat, lon:st.lon };
+  };
+}
+// "7X"/"6X" are the express runs of the 7 and 6: one route to a rider.
+function subwayLine(r){ return /^[0-9]X$/.test(r||"") ? r[0] : (r||""); }
+function railPlaceFn(sched){
+  return stopId=>{ const n=(sched&&sched._name||{})[stopId], c=(sched&&sched._coord||{})[stopId];
+    return n&&c ? { name:n, lat:c[0], lon:c[1] } : null; };
+}
+// Metro-North's trip updates carry a route_id (unlike its vehicles): routes.txt.
+const MNR_ROUTE_NAME={ "1":"Hudson", "2":"Harlem", "3":"New Haven", "4":"New Canaan", "5":"Danbury", "6":"Waterbury" };
 async function fetchSubwayLive(){
   drawSubwayRoutes();   // one-time; no-ops after the first successful draw
   const sched = await ensureSubwaySchedule();
@@ -2193,6 +2268,8 @@ async function fetchSubwayLive(){
       mi: kmToMi(haversine(here,{lat:coord[0],lon:coord[1]})),
       stationName: scheduleStationName(sched, v.stopId) };
   }).filter(Boolean).sort((a,b)=>a.mi-b.mi);
+  list.departures = liveDepartures(updates, subwayPlaceFn(await ensureSubwayStations()||{}, updates),
+    u=>subwayLine(u.routeId), { mode:"metro", km:1.6, nearest:4, horizon:5400, color:r=>SUBWAY_COL[r]||"#888" });
   renderSubway(list);
   drawSubway(list);
 }
@@ -2223,10 +2300,7 @@ function renderSubway(list){
      "stop" is the station each train is at or approaching and the time is that
      train's own live prediction for it — which is exactly what the countdown
      needs once you pick that station. */
-  if(window.TBDep) TBDep.feed("subway", list.filter(x=>x.stationName && x.arrSec).map(x=>({
-    mode:"metro", stop:x.stationName, route:(x.v&&x.v.routeId)||"", dest:"",
-    min:Math.round((x.arrSec*1000-Date.now())/60000),
-    color:SUBWAY_COL[x.v&&x.v.routeId]||"#888", live:true })));
+  if(window.TBDep) TBDep.feed("subway", list.departures||[]);
   $("#subwayCount").textContent = `${list.length} nearby`;
   fitList(box);
 }
@@ -2582,7 +2656,7 @@ async function fetchRailLive(feedPath, ensureSched, lineOf){
   catch(e){ return null; }
   const {vehicles, updates} = decodeGtfsRt(buf);
   const here=state.loc;
-  return vehicles.map(v=>{
+  const list = vehicles.map(v=>{
     // Some agencies' VehiclePosition omits route_id even though it's present
     // on the matching TripUpdate's trip descriptor -- fall back to that.
     if(!v.routeId && updates[v.tripId]) v.routeId = updates[v.tripId].routeId;
@@ -2594,6 +2668,8 @@ async function fetchRailLive(feedPath, ensureSched, lineOf){
       mi: kmToMi(haversine(here,{lat:coord[0],lon:coord[1]})),
       stationName: scheduleStationName(sched, v.stopId), line: lineOf(v, sched) };
   }).filter(Boolean).sort((a,b)=>a.mi-b.mi);
+  list.updates = updates; list.sched = sched;
+  return list;
 }
 function renderRailCard(listId, countId, list, color, fleet){
   const box=$(listId); if(!box) return;
@@ -2623,9 +2699,9 @@ function renderRailCard(listId, countId, list, color, fleet){
     }
     box.appendChild(row);
   });
-  if(window.TBDep && fleet) TBDep.feed(fleet, (list||[]).filter(x=>x.stationName && x.arrSec).map(x=>({
-    mode:NYC_FLEET_MODE[fleet]||"train", stop:x.stationName, route:x.line||"", dest:"",
-    min:Math.round((x.arrSec*1000-Date.now())/60000), color:color, live:true })));
+  if(window.TBDep && fleet) TBDep.feed(fleet, liveDepartures(list.updates, railPlaceFn(list.sched),
+    u=>fleet==="mnr" ? MNR_ROUTE_NAME[u.routeId]||"" : lirrLineOf({routeId:u.routeId}, list.sched),
+    { mode:NYC_FLEET_MODE[fleet]||"train", km:5, nearest:3, horizon:7200, color:()=>color }));
   $(countId).textContent = `${list.length} nearby`;
   fitList(box);
 }

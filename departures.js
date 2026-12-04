@@ -19,6 +19,7 @@
    min    WHOLE MINUTES from now until it departs — 0 for boarding, never negative
    color  the line colour the board already uses, for the badge
    live   true for a real-time prediction, false for a timetable
+   lat/lon optional: the stop's position, so names shared by two stops don't merge
    late   optional: minutes behind the operator's schedule (SEPTA reports it), else omitted
 
    Bucketed by `key` rather than concatenated, so each render owns exactly its
@@ -69,6 +70,8 @@
         // minutes behind the operator's own schedule, where the feed says so
         late: (d.late == null || !isFinite(+d.late)) ? null : Math.round(+d.late),
       });
+      // Where the stop is, when the feed knows: names alone collide ("23 St").
+      if (isFinite(+d.lat) && isFinite(+d.lon) && d.lat != null && d.lon != null) { out[out.length - 1].lat = +d.lat; out[out.length - 1].lon = +d.lon; }
     }
     if (!st._depBy) st._depBy = {};
     st._depBy[key] = out;
