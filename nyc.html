@@ -2189,7 +2189,7 @@ function liveDepartures(updates, place, line, o){
       if(!want.has(s.stopId) || s.timeSec<now-30 || s.timeSec>now+o.horizon) continue;
       const p=place(s.stopId);
       if(!p || p.name===end.name) continue;
-      out.push({ mode:o.mode, stop:p.name, lat:p.lat, lon:p.lon, route:label, dest:end.name,
+      out.push({ mode:o.mode, stop:p.name, lat:p.lat, lon:p.lon, route:label, dest:end.dest||end.name,
         min:Math.max(0,Math.round((s.timeSec-now)/60)), color:o.color(label), live:true,
         late:s.delaySec!=null ? Math.round(s.delaySec/60) : null });
     }
@@ -2224,7 +2224,7 @@ function subwayPlaceFn(all, updates){
     if(!st) return memo[id]=null;
     let name=st.n;
     if(count[name]>1 && lines[id]) name+=` (${[...lines[id]].filter(Boolean).sort().join(" ")})`;
-    return memo[id]={ name, lat:st.lat, lon:st.lon };
+    return memo[id]={ name, dest:st.n, lat:st.lat, lon:st.lon };   // a destination needs no lines
   };
 }
 // "7X"/"6X" are the express runs of the 7 and 6: one route to a rider.
