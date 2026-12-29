@@ -99,6 +99,11 @@ LINE_GAP_DAYS = 21
 # reported. Better a person looks once than a line vanishes.
 LINE_MIN_DAYS = 14
 
+# More than this many days between one date with service and the next, and the
+# bundle's service is taken to have ended at the first of the two. See
+# coverage_end().
+SERVICE_GAP_DAYS = 7
+
 
 def ymd(d):
     return d.strftime("%Y%m%d")
@@ -116,20 +121,28 @@ def motion_as_calendar(bundle):
     return {"svc": {}, "exc": {d: {"add": ["trains"]} for d in days}, "trips": []}
 
 
-def coverage_end(bundle):
-    """Last date this bundle can still put a vehicle on the board.
+def coverage_end(bundle, today):
+    """Last date the service running now carries on to.
 
-    Two calendar styles have to be handled, because agencies use both:
-      * calendar.txt  -> `svc` entries with a start/end range and a day mask
-      * calendar_dates.txt only -> `svc` is empty and service exists solely as
-        dated exceptions in `exc` (LIRR, Metro-North, NJT and the Amsterdam
-        feeds all do this)
-    The answer is the later of the two horizons; None means we could not tell.
+    Agencies list holidays far ahead of the service they belong to. MARC's file
+    ended on 31 December 2026 but already named the trains for 2027's holidays,
+    so its latest date read "333 days left" with three to go. So this follows the
+    dates on from today and stops at the first long gap instead of taking the
+    latest one. None means we could not tell.
     """
-    ends = [v["end"] for v in (bundle.get("svc") or {}).values() if v.get("end")]
-    exc_dates = [d for d, v in (bundle.get("exc") or {}).items() if (v or {}).get("add")]
-    candidates = ends + exc_dates
-    return max(candidates) if candidates else None
+    dates = sorted(set().union(*service_dates(bundle).values()))
+    if not dates:       # no service at all; any end it states still dates it
+        return max((v["end"] for v in (bundle.get("svc") or {}).values() if v.get("end")),
+                   default=None)
+    now = ymd(today)
+    end = max((d for d in dates if d <= now), default=dates[0])
+    for d in dates:
+        if d > end:
+            gap = datetime.datetime.strptime(d, "%Y%m%d") - datetime.datetime.strptime(end, "%Y%m%d")
+            if gap.days > SERVICE_GAP_DAYS:
+                break
+            end = d
+    return end
 
 
 def active_on(bundle, day):
@@ -294,7 +307,7 @@ def audit(days_window):
             rows.append({"name": name, "state": "unreadable", "end": None, "left": None,
                          "today": 0, "err": str(exc)})
             continue
-        end = coverage_end(bundle)
+        end = coverage_end(bundle, today)
         today_count = active_on(bundle, today)
         lines = stopped_lines(bundle, today, days_window)
         if end is None:
