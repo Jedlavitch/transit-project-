@@ -97,12 +97,15 @@
     var fit = m.fitBounds;
     m.fitBounds = function (bounds, opts) {
       if (userHolding() || camOn()) return this;
+      var fly = window.TBSkyMotion && window.TBSkyMotion.fly;      // a new flight: travel there, don't cut
+      if (!glass && fly && fly(m, bounds, opts || {})) return this;
       if (!glass) return fit.apply(this, arguments);       // the original Sky's card map frames itself
       var o = {}, k;
       for (k in (opts || {})) o[k] = opts[k];
       delete o.padding;
       var p = overlayPadding();
       o.paddingTopLeft = p.paddingTopLeft; o.paddingBottomRight = p.paddingBottomRight;
+      if (fly && fly(m, bounds, o)) return this;
       return fit.call(this, bounds, o);
     };
     // The map is a backdrop now; the plane should not sit under the panel
@@ -166,7 +169,7 @@
 
   /* 4 — the Follow camera (Glass). */
   var rawSetView = null;
-  var cam = { on: false, zoom: 11, fix: null, fixAt: 0, from: null, blendAt: 0, shown: null, id: null,
+  var cam = { on: false, zoom: 11, fix: null, fixAt: 0, err: null, shown: null, id: null, rot: null, flying: 0,
               off: [0, 0], offAt: 0, last: 0, entering: false };
   try {
     cam.on = glass && localStorage.getItem("nightmode.follow") === "1";
@@ -195,19 +198,22 @@
     cam.last = now;
     var m = getMap(), s = subject();
     if (!m || !s) return;
-    if (s.id !== cam.id) { cam.id = s.id; cam.fix = null; cam.shown = null; cam.from = null; recentre(); }
+    if (s.id !== cam.id) { cam.id = s.id; cam.fix = null; cam.shown = null; cam.err = null; cam.rot = null; recentre(true); }
     var ll = s.posLL;
     if (!cam.fix || ll.lat !== cam.fix.lat || ll.lon !== cam.fix.lon) {
-      cam.from = cam.shown;                        // glide from where it is drawn, not jump to the fix
       cam.fix = { lat: ll.lat, lon: ll.lon, gs: s.gsKt, trk: s.trkDeg };
-      cam.fixAt = now; cam.blendAt = now;
+      cam.fixAt = now;
+      /* Ease away the gap between where it was drawn and the new fix while it
+         keeps flying. Blending from a fixed point stopped it for a moment at
+         every fix. */
+      cam.err = cam.shown ? { lat: cam.shown.lat - ll.lat, lon: cam.shown.lon - ll.lon } : null;
       paintReadout(s);
     }
     var p = predicted(now);
-    if (cam.from) {
-      var k = Math.min(1, (now - cam.blendAt) / 1500); k = k * (2 - k);
-      p = { lat: cam.from.lat + (p.lat - cam.from.lat) * k, lon: cam.from.lon + (p.lon - cam.from.lon) * k };
-      if (k >= 1) cam.from = null;
+    if (cam.err) {
+      var k = Math.min(1, (now - cam.fixAt) / 2500), left = 1 - k * k * (3 - 2 * k);
+      p = { lat: p.lat + cam.err.lat * left, lon: p.lon + cam.err.lon * left };
+      if (k >= 1) cam.err = null;
     }
     cam.shown = p;
     try {
@@ -215,10 +221,14 @@
         miniVeh.setLatLng([p.lat, p.lon]);
         var el = miniVeh.getElement && miniVeh.getElement();
         var svg = el && el.querySelector("svg");
-        if (svg && typeof cam.fix.trk === "number" && s.id.charAt(0) === "p") svg.style.transform = "rotate(" + cam.fix.trk + "deg)";
+        if (svg && typeof cam.fix.trk === "number" && s.id.charAt(0) === "p") {
+          // the short way round, so 359 to 1 doesn't spin the plane
+          cam.rot = cam.rot == null ? cam.fix.trk : cam.rot + ((cam.fix.trk - cam.rot) % 360 + 540) % 360 - 180;
+          svg.style.transform = "rotate(" + cam.rot + "deg)";
+        }
       }
     } catch (e) {}
-    if (userHolding() || m._animatingZoom || (m.touchZoom && m.touchZoom._zooming)) return;
+    if (cam.flying || userHolding() || m._animatingZoom || (m.touchZoom && m.touchZoom._zooming)) return;
     if (now - cam.offAt > 1000) {
       var o = overlayPadding();
       cam.off = [(o.paddingTopLeft[0] - o.paddingBottomRight[0]) / 2, (o.paddingTopLeft[1] - o.paddingBottomRight[1]) / 2];
@@ -230,10 +240,25 @@
         have = m.project(m.getCenter(), z), d = want.subtract(have);
     if (Math.abs(d.x) + Math.abs(d.y) > 0.3) m.panBy(d, { animate: false });
   }
-  function recentre() {
+  /* smooth: travel to the plane (a new one, or Follow just switched on)
+     instead of cutting to it. Aims at where the plane will be on arrival. */
+  function recentre(smooth) {
     var m = getMap(), s = subject();
     if (!m || !s || !rawSetView) return;
-    var p = cam.shown || s.posLL;
+    var p = cam.shown || s.posLL, mo = window.TBSkyMotion;
+    if (smooth && mo && mo.on && m._loaded) {
+      var o = overlayPadding(), z = cam.zoom, ms = 1700, to = p;
+      if (s.gsKt > 30 && typeof s.trkDeg === "number") to = mo.ahead({ lat: p.lat, lon: p.lon, gs: s.gsKt, trk: s.trkDeg }, ms);
+      var off = [(o.paddingTopLeft[0] - o.paddingBottomRight[0]) / 2, (o.paddingTopLeft[1] - o.paddingBottomRight[1]) / 2];
+      var token = cam.flying = Date.now() + Math.random();
+      cam.entering = true;
+      mo.flyTo(m, m.unproject(m.project([to.lat, to.lon], z).subtract(off), z), z, ms, function () {
+        if (cam.flying !== token) return;          // a later flight took over
+        cam.flying = 0; cam.entering = false; cam.offAt = 0;
+      });
+      return;
+    }
+    cam.flying = 0;
     cam.entering = true;
     rawSetView([p.lat, p.lon], cam.zoom);
     cam.entering = false;
@@ -246,7 +271,7 @@
     m.options.scrollWheelZoom = centre ? "center" : true;
     m.options.touchZoom = centre ? "center" : true;
   }
-  function startCam() { zoomAbout(true); userAt = 0; recentre(); cam.last = 0; requestAnimationFrame(frame); paintCam(); }
+  function startCam() { zoomAbout(true); userAt = 0; recentre(true); cam.last = 0; requestAnimationFrame(frame); paintCam(); }
   function setFollow(on) {
     if (!glass) return;
     cam.on = on;
@@ -260,7 +285,9 @@
         var mv = typeof miniVeh !== "undefined" && miniVeh, s = subject();
         if (mv && s) mv.setLatLng([s.posLL.lat, s.posLL.lon]);
       } catch (e) {}
-      cam.shown = null; refit();
+      cam.shown = null; cam.flying = 0; cam.entering = false;
+      if (window.TBSkyMotion) window.TBSkyMotion.arm();
+      refit();
     }
   }
   function nextPlane() {
@@ -444,7 +471,7 @@
       e.preventDefault(); playFeed(this.getAttribute("data-icao"), m);
     });
     camBar.querySelector(".sg-cam-atcmore").addEventListener("click", function (e) { e.stopPropagation(); toggleAtcList(); });
-    camBar.querySelector(".sg-cam-recentre").addEventListener("click", function () { userAt = 0; recentre(); paintCam(); });
+    camBar.querySelector(".sg-cam-recentre").addEventListener("click", function () { userAt = 0; recentre(true); paintCam(); });
     root.classList.toggle("sg-following", cam.on);
     paintCam();
     // The bar shows only while there is something to follow.

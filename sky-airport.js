@@ -186,7 +186,11 @@
   }
   /* The landing runway's final approach: 10 nm of extended centreline out
      from the threshold, against the landing direction. */
+  var pathKey = null;
   function drawPath(inUse) {
+    var key = ap.icao + ":" + inUse.join(",");
+    if (key === pathKey) return;                 // same runways: leave the moving dashes alone
+    pathKey = key;
     pathLayer.clearLayers();
     ap.rwy.forEach(function (r) {
       [["le", r.a, r.leH], ["he", r.b, r.heH]].forEach(function (e) {
@@ -194,7 +198,7 @@
         if (inUse.indexOf(id) < 0 || typeof e[2] !== "number") return;
         var back = (e[2] + 180) * R, t = { lat: e[1][0], lon: e[1][1] };
         var far = { lat: t.lat + 10 / 60 * Math.cos(back), lon: t.lon + 10 / 60 * Math.sin(back) / Math.cos(t.lat * R) };
-        L.polyline([[t.lat, t.lon], [far.lat, far.lon]], { color: "#FF3D77", weight: 2, opacity: .75, dashArray: "2 7", interactive: false }).addTo(pathLayer);
+        L.polyline([[t.lat, t.lon], [far.lat, far.lon]], { color: "#FF3D77", weight: 2, opacity: .75, dashArray: "2 7", interactive: false, className: "ap-path" }).addTo(pathLayer);
       });
     });
   }
@@ -264,7 +268,7 @@
       if (!a.hex || typeof a.lat !== "number" || typeof a.lon !== "number") return;
       var p = classify(a), o = planes[a.hex];
       seen[a.hex] = 1;
-      if (!o) { o = planes[a.hex] = { p: p, fix: p, fixAt: now, shown: { lat: p.lat, lon: p.lon }, from: null, blendAt: now, trail: [] }; addMarker(o); }
+      if (!o) { o = planes[a.hex] = { p: p, fix: p, fixAt: now, shown: { lat: p.lat, lon: p.lon }, err: null, trail: [] }; addMarker(o); }
       else {
         // a touchdown or a lift-off between two fixes
         if (!firstFix && o.p.kind === "arr" && p.kind === "ground" && p.d < 3) { note("landed", p, o.p.rwy); ops.land.push(Date.now()); }
@@ -274,7 +278,7 @@
         if (!firstFix && o.lowAgl != null && o.lowAgl < 1000 && !p.ground && p.d < 5 && p.vr > 800 && p.agl - o.lowAgl > 400 && !o.wentAround) {
           o.wentAround = true; note("went around", p, o.p.rwy); ops.around.push(Date.now());
         }
-        if (p.lat !== o.fix.lat || p.lon !== o.fix.lon) { o.from = o.shown; o.blendAt = now; o.fix = p; o.fixAt = now; }
+        if (p.lat !== o.fix.lat || p.lon !== o.fix.lon) { o.err = { lat: o.shown.lat - p.lat, lon: o.shown.lon - p.lon }; o.fix = p; o.fixAt = now; }
         o.p = p;
       }
       if (p.kind === "arr" && p.agl != null) o.lowAgl = o.lowAgl == null ? p.agl : Math.min(o.lowAgl, p.agl);
@@ -328,7 +332,8 @@
     var ic = o.m.getElement(); if (!ic) return;
     ["arr", "dep", "ground", "other"].forEach(function (k) { ic.classList.toggle("ap-" + k, o.p.kind === k); });
     ic.classList.toggle("ap-focus", o.p.hex === focusHex);
-    $(".ap-ic", ic).style.transform = "rotate(" + o.p.trk + "deg)";
+    if (typeof o.p.trk === "number") o.rot = o.rot == null ? o.p.trk : o.rot + ((o.p.trk - o.rot) % 360 + 540) % 360 - 180;   // the short way round
+    $(".ap-ic", ic).style.transform = "rotate(" + (o.rot || 0) + "deg)";
     var lbl = $(".ap-lbl", ic);
     lbl.textContent = o.p.kind === "other" ? o.p.cs : o.p.cs + " · " + altText(o.p);
     if (o.trail.length > 1) {
@@ -337,7 +342,7 @@
     } else if (o.tr) { trailLayer.removeLayer(o.tr); o.tr = null; }
   }
   /* Between fixes each plane moves along its track at its ground speed, and a
-     new fix is blended in over 1.5 s rather than jumped to. */
+     new fix is eased in over 2.5 s, while it keeps flying, rather than jumped to. */
   var last = 0;
   function frame(now) {
     raf = requestAnimationFrame(frame);
@@ -349,10 +354,10 @@
         var hrs = Math.min(now - o.fixAt, 30000) / 3600000, dd = f.gs * hrs, r = f.trk * R;
         p = { lat: f.lat + dd * Math.cos(r) / 60, lon: f.lon + dd * Math.sin(r) / (60 * Math.cos(f.lat * R)) };
       } else p = { lat: f.lat, lon: f.lon };
-      if (o.from) {
-        var k = Math.min(1, (now - o.blendAt) / 1500); k = k * (2 - k);
-        p = { lat: o.from.lat + (p.lat - o.from.lat) * k, lon: o.from.lon + (p.lon - o.from.lon) * k };
-        if (k >= 1) o.from = null;
+      if (o.err) {
+        var k = Math.min(1, (now - o.fixAt) / 2500), left = 1 - k * k * (3 - 2 * k);
+        p = { lat: p.lat + o.err.lat * left, lon: p.lon + o.err.lon * left };
+        if (k >= 1) o.err = null;
       }
       o.shown = p;
       o.m.setLatLng([p.lat, p.lon]);
@@ -625,7 +630,7 @@
     $(".ap-name", el).textContent = a.name;
     $(".ap-rwy", el).textContent = "";
     fillPicker();
-    drawRunways(); pathLayer.clearLayers();
+    drawRunways(); pathLayer.clearLayers(); pathKey = null;
     status("Looking for aircraft around " + a.iata + "…");
     map.invalidateSize();
     map.setView([a.lat, a.lon], 11, { animate: false });

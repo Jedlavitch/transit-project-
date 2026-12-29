@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="sky-glass.css?v=8" />
 <link rel="stylesheet" href="sky-airport.css?v=5" />
 <link rel="stylesheet" href="sky-cams.css?v=3" />
+<link rel="stylesheet" href="sky-motion.css?v=1" />
 <script src="cityswitch.js?v=7"></script>
 <script>/* Sky follows the board style: Glass (the default, i.e. nothing saved, or
    "glass") gets the Glass Sky; any other chosen style keeps the original.
@@ -1067,7 +1068,8 @@ function vehDivIcon(kind){
   return L.divIcon({ className:"mini-veh-icon", iconSize:[26,26], iconAnchor:[13,13],
     html:`<svg viewBox="-14 -15 28 30" width="26" height="26">${VEH_ICON_SVG[kind]||VEH_ICON_SVG.planes}</svg>` });
 }
-let miniMap=null, miniHereLayer=null, miniRouteLayer=null, miniVehLayer=null, miniVeh=null, miniVehKind=null, miniFleetLayer=null;
+let miniMap=null, miniHereLayer=null, miniRouteLayer=null, miniVehLayer=null, miniVeh=null, miniVehKind=null, miniFleetLayer=null, miniDotLayer=null, miniHereKey=null;
+const miniFleetMk=new Map();   // hex -> its marker
 let miniTrail=null, miniTrailPts=[], miniTrailFor=null;
 /* Leaflet computes a fit from the container's CURRENT pixel size. The mini map
    is display:none until a subject exists, so the very first fit of a page load
@@ -1208,7 +1210,13 @@ function renderMiniMap(id, oLL, dLL, posLL, fleet){
   miniMap.invalidateSize();
   // the rest of the fleet as faint dots, so "nearest of N" is visible on the map
   if(!miniFleetLayer) miniFleetLayer=L.layerGroup().addTo(miniMap);
-  miniFleetLayer.clearLayers();
+  if(!miniDotLayer) miniDotLayer=L.layerGroup().addTo(miniMap);
+  miniDotLayer.clearLayers();
+  /* Planes keep their marker from one refresh to the next (matched on their
+     transponder code) and are only added or removed when they come or go.
+     Rebuilding all of them every 12 s made each one hop instead of fly, and
+     gave sky-motion.js nothing that lived long enough to move. */
+  const inFleet=new Set();
   /* Every Sky now draws the fleet as clickable planes; the old faint dots are
      only a fallback for vehicles with no transponder (trains, buses). */
   const glassSky=true;
@@ -1217,24 +1225,40 @@ function renderMiniMap(id, oLL, dLL, posLL, fleet){
        labelled with its callsign, and clickable to make it the subject. */
     if(glassSky && v.hex){
       if(id==="p"+v.hex) return;                    // the subject has its own marker
+      inFleet.add(v.hex);
+      const had=miniFleetMk.get(v.hex);
+      if(had){
+        // the short way round: 359 to 1 is two degrees, not a full turn back
+        if(typeof v.trk==="number"){ had._r+=((v.trk-had._r)%360+540)%360-180;
+          const p=had.getElement()&&had.getElement().querySelector(".sg-plane"); if(p) p.style.setProperty("--r",had._r+"deg"); }
+        if(had._v.t!==v.t){ const b=had.getElement()&&had.getElement().querySelector(".sg-plane-lbl"); if(b) b.textContent=v.t; }
+        had._v=v; had.setLatLng([v.ll.lat,v.ll.lon]);
+        return;
+      }
       const r=typeof v.trk==="number"?v.trk:0;
       const m=L.marker([v.ll.lat,v.ll.lon],{icon:L.divIcon({className:"sg-plane-wrap",
         html:`<span class="sg-plane" style="--r:${r}deg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l1.6 7.2 7.4 4.3v2l-7.4-2.1-.6 5.1 2.4 1.8V22L12 21l-3.4 1v-1.7l2.4-1.8-.6-5.1-7.4 2.1v-2l7.4-4.3z"/></svg></span><b class="sg-plane-lbl">${escapeHtml(v.t)}</b>`,
         iconSize:[22,22], iconAnchor:[11,11]}), title:`${v.t}${v.s?" · "+v.s:""} — click to follow`, riseOnHover:true});
-      m.on("click",()=>pinPlane(v.hex, v.ll));
+      m._v=v; m._r=r;
+      m.on("click",()=>pinPlane(m._v.hex, m._v.ll));
+      miniFleetMk.set(v.hex, m);
       m.addTo(miniFleetLayer);
       return;
     }
     L.marker([v.ll.lat,v.ll.lon],{icon:L.divIcon({className:"",html:'<span class="mini-fleet-dot"></span>',
-      iconSize:[7,7], iconAnchor:[3,3]}), interactive:false}).addTo(miniFleetLayer); });
+      iconSize:[7,7], iconAnchor:[3,3]}), interactive:false}).addTo(miniDotLayer); });
+  miniFleetMk.forEach((m,hex)=>{ if(!inFleet.has(hex)){ miniFleetLayer.removeLayer(m); miniFleetMk.delete(hex); } });
   // Only redraw endpoints/route and re-fit the view for a NEW subject (a
   // different vehicle, or switching plane/train/bus). Re-fitting on every
   // 12s refresh -- even though the vehicle barely moved -- was what made the
   // map feel janky (the whole view jumping/rezooming constantly). For the
   // same subject, just glide the marker and gently pan if it nears the edge.
-  /* Your own position, drawn every render so it survives the route layer being
-     rebuilt, and labelled with the saved place name rather than a bare dot. */
+  /* Your own position, on its own layer so it survives the route layer being
+     rebuilt, and labelled with the saved place name rather than a bare dot.
+     Redrawn only when it changes, so its pulse isn't cut off every 12 s. */
   if(!miniHereLayer) miniHereLayer=L.layerGroup().addTo(miniMap);
+  const hereKey=JSON.stringify([loc&&loc.lat, loc&&loc.lon, loc&&loc.label, mode, CFG.radiusNm, !!watch]);
+  if(hereKey!==miniHereKey){ miniHereKey=hereKey;
   miniHereLayer.clearLayers();
   if(loc && typeof loc.lat==="number" && glassSky && mode==="planes" && CFG.radiusNm && !watch){
     L.circle([loc.lat,loc.lon],{radius:CFG.radiusNm*1852, color:"#0A9E8C", weight:1.5, opacity:.7,
@@ -1246,6 +1270,7 @@ function renderMiniMap(id, oLL, dLL, posLL, fleet){
     if(loc.label) L.marker([loc.lat,loc.lon],{interactive:false,
       icon:L.divIcon({className:"mini-here-label",html:escapeHtml(loc.label)})}).addTo(miniHereLayer);
   }
+  }
 
 
   // Redraw for a new subject, AND for the same subject the moment its route
@@ -1255,7 +1280,7 @@ function renderMiniMap(id, oLL, dLL, posLL, fleet){
   if(miniMapFor!==fitKey){
     miniRouteLayer.clearLayers(); miniTrail=null;
     if(oLL){ L.marker([oLL.lat,oLL.lon],{icon:L.divIcon({className:"mini-endpt-wrap",html:'<span class="mini-endpt"></span>',iconSize:[9,9],iconAnchor:[4,4]})}).addTo(miniRouteLayer); }
-    if(dLL){ L.marker([dLL.lat,dLL.lon],{icon:L.divIcon({className:"mini-endpt-wrap",html:'<span class="mini-endpt"></span>',iconSize:[9,9],iconAnchor:[4,4]})}).addTo(miniRouteLayer); }
+    if(dLL){ L.marker([dLL.lat,dLL.lon],{icon:L.divIcon({className:"mini-endpt-wrap",html:'<span class="mini-endpt mini-dest"></span>',iconSize:[9,9],iconAnchor:[4,4]})}).addTo(miniRouteLayer); }
     let gcPath=null;
     if(oLL && dLL){
       // The REAL path: aircraft fly great circles, which on a Mercator map are
@@ -1267,9 +1292,9 @@ function renderMiniMap(id, oLL, dLL, posLL, fleet){
       // dark casing: over radar and pale coastlines a bare 2px line vanishes
       // Glass Sky draws on a light map: white casing, brand-blue flown, slate to go.
       const gl=document.documentElement.hasAttribute("data-sky-glass");
-      L.polyline(gc, {color:gl?"#ffffff":"#05070f", weight:gl?7:5.5, opacity:gl?.9:.55, lineCap:"round"}).addTo(miniRouteLayer);
-      if(k>0) L.polyline(gc.slice(0,k+1), {color:gl?"#2F7BFF":"#8fc0ff", weight:gl?3.2:2.4, opacity:.95}).addTo(miniRouteLayer);
-      if(k<gc.length-1) L.polyline(gc.slice(k), {color:gl?"#3A3F4A":"#7d95c9", weight:gl?2.4:2, opacity:gl?.7:.42, dashArray:gl?"2 8":"1 8"}).addTo(miniRouteLayer);
+      L.polyline(gc, {color:gl?"#ffffff":"#05070f", weight:gl?7:5.5, opacity:gl?.9:.55, lineCap:"round", className:"sky-casing"}).addTo(miniRouteLayer);
+      if(k>0) L.polyline(gc.slice(0,k+1), {color:gl?"#2F7BFF":"#8fc0ff", weight:gl?3.2:2.4, opacity:.95, className:"sky-flown"}).addTo(miniRouteLayer);
+      if(k<gc.length-1) L.polyline(gc.slice(k), {color:gl?"#3A3F4A":"#7d95c9", weight:gl?2.4:2, opacity:gl?.7:.42, dashArray:gl?"2 8":"1 8", className:"sky-togo"}).addTo(miniRouteLayer);
     }
     /* Frame the WHOLE journey: origin, destination, the vehicle and you. A
        previous pass framed only you+vehicle because a long leg zooms out to
@@ -1310,7 +1335,7 @@ function renderMiniMap(id, oLL, dLL, posLL, fleet){
   }
   if(!miniVeh || miniVehKind!==mode){
     if(miniVeh) miniVehLayer.removeLayer(miniVeh);
-    miniVeh=L.marker([posLL.lat,posLL.lon], {icon:vehDivIcon(mode)}).addTo(miniVehLayer);
+    miniVeh=L.marker([posLL.lat,posLL.lon], {icon:vehDivIcon(mode), zIndexOffset:2000}).addTo(miniVehLayer);
     miniVehKind=mode;
   } else {
     miniVeh.setLatLng([posLL.lat,posLL.lon]);
@@ -1788,7 +1813,7 @@ async function producePlane(){
     fleet: air.map(x=>({ t:(x.a.flight||"").trim()||x.a.r||x.a.hex, s:x.a.desc||x.a.t||"",
       nm:x.nm, unit:"nm", dir:bearingFrom(loc,{lat:x.a.lat,lon:x.a.lon}),
       x: typeof x.a.alt_baro==="number"?`${x.a.alt_baro.toLocaleString()} ft`:"",
-      ll:{lat:x.a.lat,lon:x.a.lon}, hex:x.a.hex, trk:x.a.track })),
+      ll:{lat:x.a.lat,lon:x.a.lon}, hex:x.a.hex, trk:x.a.track, gs:x.a.gs })),
     acType:(a.t||"").toUpperCase(), acTypeName:a.desc||a.t, airlineNm:airlineName(route,a),
     gsKt:a.gs, trkDeg: typeof a.track==="number"?a.track:null, altFt: typeof a.alt_baro==="number"?a.alt_baro:null,
     // altitude AND speed: "how high" without "how fast" is half the story when
@@ -3874,10 +3899,11 @@ function boot(){
 function safeBoot(){ try{ boot(); }catch(e){ console.error("boot() failed, retrying:", e); setTimeout(()=>{ try{ boot(); }catch(e2){ console.error("boot() retry failed:", e2); } }, 150); } }
 if(document.readyState === "loading"){ document.addEventListener("DOMContentLoaded", safeBoot); } else { safeBoot(); }
 </script>
-<script src="sky-glass.js?v=8" defer></script>
-<script src="sky-airport.js?v=7" defer></script>
+<script src="sky-glass.js?v=10" defer></script>
+<script src="sky-airport.js?v=8" defer></script>
 <script src="sky-cams.js?v=7" defer></script>
 <script src="sky-landmarks.js?v=2" defer></script>
+<script src="sky-motion.js?v=1" defer></script>
 <script src="mascot.js?v=3" defer></script>
 <script src="mascot-buddy.js?v=10" defer></script>
 </body>

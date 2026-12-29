@@ -1,0 +1,99 @@
+/* Sky — motion (behaviour in sky-motion.js, which explains each piece).
+
+   Everything here hangs off :root.sky-motion, which the script sets unless
+   the device asks for reduced motion or is a low-effects screen. Without that
+   class none of it applies. */
+
+/* ---- the plane you're watching ---------------------------------------------- */
+/* The script moves the marker every frame; the old 1.4 s glide would lag it.
+   Leaflet's own zoom animation still needs its transition. */
+:root.sky-motion #miniMap .mini-veh-icon{ transition:none }
+:root.sky-motion #miniMap .leaflet-zoom-anim .mini-veh-icon{ transition:transform .25s cubic-bezier(0,0,.25,1) }
+:root.sky-motion .mini-veh-icon svg{ position:relative; transition:transform 1s ease }
+:root.sky-motion .mini-veh-icon::before{
+  content:""; position:absolute; left:50%; top:50%; width:44px; height:44px; margin:-22px 0 0 -22px;
+  border-radius:50%; border:2px solid #7cc0ff; animation:skyPing 2.8s cubic-bezier(.2,.6,.35,1) infinite;
+}
+:root.sky-motion[data-sky-glass] .mini-veh-icon::before{ border-color:#FF3D77 }
+@keyframes skyPing{ 0%{ transform:scale(.35); opacity:.75 } 75%,100%{ transform:scale(1.25); opacity:0 } }
+
+/* ---- everyone else ------------------------------------------------------------ */
+/* A tail behind each plane, longer the faster it goes (--tail). It is inside
+   the rotated icon, so it always points back along the track. */
+:root.sky-motion .sg-plane{ position:relative; animation:skyIn .7s ease backwards }
+:root.sky-motion .sg-plane::before{
+  content:""; position:absolute; left:50%; top:68%; width:3px; height:var(--tail,0); margin-left:-1.5px; border-radius:3px;
+  background:linear-gradient(180deg, rgba(47,123,255,.75), rgba(47,123,255,0)); transition:height 1s ease;
+}
+:root.sky-motion:not([data-sky-glass]) .sg-plane::before,
+:root.sky-motion[data-sky-dark] .sg-plane::before{ background:linear-gradient(180deg, rgba(188,217,255,.7), rgba(188,217,255,0)) }
+:root.sky-motion .sg-zoomed-out .sg-plane::before{ display:none }   /* zoomed out they'd be a tangle */
+:root.sky-motion .sg-plane-lbl{ animation:skyIn .7s ease .15s backwards }
+@keyframes skyIn{ from{ opacity:0 } }
+
+/* ---- the route ------------------------------------------------------------------ */
+/* The dashes still to fly run towards the destination. Stepped at about 14 a
+   second: smooth enough at this speed, and a quarter of the repainting. */
+:root.sky-motion path.sky-togo{ animation:skyFlow 1.4s steps(20) infinite }
+:root.sky-motion:not([data-sky-glass]) path.sky-togo{ animation-name:skyFlowStar }
+@keyframes skyFlow{ to{ stroke-dashoffset:-10 } }
+@keyframes skyFlowStar{ to{ stroke-dashoffset:-9 } }
+:root.sky-motion .mini-endpt{ position:relative; display:block }
+:root.sky-motion .mini-dest::after{
+  content:""; position:absolute; left:50%; top:50%; width:26px; height:26px; margin:-13px 0 0 -13px;
+  border-radius:50%; border:2px solid #7cc0ff; animation:skyPing 3.4s ease-out infinite;
+}
+:root.sky-motion[data-sky-glass] .mini-dest::after{ border-color:#2F7BFF }
+
+/* ---- your sky: the pulse where you are, the sweep round your ring ---------------- */
+:root.sky-motion .mini-here{ position:relative }
+:root.sky-motion .mini-here::after{
+  content:""; position:absolute; left:50%; top:50%; width:34px; height:34px; margin:-17px 0 0 -17px;
+  border-radius:50%; background:var(--accent,#7cc0ff); animation:skyPing 4s ease-out infinite; opacity:0;
+}
+.sky-sweep-wrap{ background:none; border:0 }
+.sky-sweep{ position:absolute; border-radius:50%; overflow:hidden; opacity:0; transition:opacity .15s ease }
+.sky-sweep.on{ opacity:1; transition:opacity .8s ease }
+.sky-sweep i{ position:absolute; top:0; right:0; bottom:0; left:0; border-radius:50%;
+  background:conic-gradient(from 0deg, rgba(10,158,140,0) 0deg, rgba(10,158,140,0) 285deg, rgba(10,158,140,.30) 359deg, rgba(10,158,140,0) 360deg);
+  animation:skySweep 9s linear infinite }
+@keyframes skySweep{ to{ transform:rotate(360deg) } }
+
+/* ---- the flight card -------------------------------------------------------------- */
+/* A new flight: the lines arrive one after another. */
+:root.sky-motion #flight.swap{ animation:none }
+:root.sky-motion #flight.swap .txt > *{ animation:skyRow .6s cubic-bezier(.2,.7,.2,1) backwards }
+:root.sky-motion #flight.swap .txt > :nth-child(2){ animation-delay:.05s }
+:root.sky-motion #flight.swap .txt > :nth-child(3){ animation-delay:.11s }
+:root.sky-motion #flight.swap .txt > :nth-child(4){ animation-delay:.18s }
+:root.sky-motion #flight.swap .txt > :nth-child(5){ animation-delay:.24s }
+:root.sky-motion #flight.swap .txt > :nth-child(6){ animation-delay:.30s }
+:root.sky-motion #flight.swap .txt > :nth-child(n+7){ animation-delay:.36s }
+@keyframes skyRow{ from{ opacity:0; transform:translate3d(0,16px,0) } }
+
+/* Light runs along the part already flown, and the marker breathes. */
+:root.sky-motion .progress .fill{ overflow:hidden }
+:root.sky-motion .progress .fill::after{
+  content:""; position:absolute; top:0; bottom:0; left:0; width:100%;
+  background:linear-gradient(90deg, rgba(255,255,255,0) 78%, rgba(255,255,255,.75) 97%, rgba(255,255,255,0) 100%);
+  animation:skyShine 4.2s cubic-bezier(.4,0,.3,1) infinite;
+}
+@keyframes skyShine{ 0%{ transform:translateX(-100%) } 62%{ transform:translateX(0); opacity:1 } 78%,100%{ transform:translateX(0); opacity:0 } }
+:root.sky-motion .progress .dot::after{
+  content:""; position:absolute; top:-5px; right:-5px; bottom:-5px; left:-5px; border-radius:50%;
+  border:2px solid var(--amber); animation:skyPing 4.2s ease-out 2.4s infinite backwards;
+}
+
+/* ---- the starfield ------------------------------------------------------------------ */
+#skyStars{ position:absolute; top:0; left:0; width:100%; height:100%; display:block }
+:root.sky-stars #stars{ display:none }
+
+/* ---- airport view ------------------------------------------------------------------ */
+/* The final approach runs in towards the runway (the line is drawn outwards). */
+:root.sky-motion path.ap-path{ animation:skyFlowIn 1.1s steps(16) infinite }
+@keyframes skyFlowIn{ to{ stroke-dashoffset:9 } }
+:root.sky-motion .ap-pl .ap-ic{ position:relative }
+:root.sky-motion .ap-pl.ap-arr .ap-ic::before{
+  content:""; position:absolute; left:50%; top:50%; width:34px; height:34px; margin:-17px 0 0 -17px;
+  border-radius:50%; border:2px solid #FF3D77; animation:skyPing 3s ease-out infinite;
+}
