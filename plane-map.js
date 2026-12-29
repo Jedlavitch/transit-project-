@@ -198,6 +198,7 @@
       p.cs = cs || a.r || a.hex.toUpperCase(); p.reg = a.r || ""; p.type = a.t || ""; p.desc = tidyType(a.desc || a.t || ""); p.own = a.ownOp || "";
       p.shape = shapeOf(a); p.team = teamOf(a, cs); takeFix(p, f, t); tookOff(p);
     });
+    if (!S.replay) step(performance.now());                                    // place them before counting them, or the first count reads 0
     refresh();
   }
   /* Seen low and climbing beside a runway: that is where it came from, however
