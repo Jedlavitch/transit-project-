@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" type="image/svg+xml" href="brand/favicon.svg">
+<meta name="theme-color" content="#17202b">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Live plane map — Transit Project</title>
+<meta name="description" content="Watch every plane over the city, flying live.">
+<!--
+  planes.html — every aircraft over a city, flying continuously.
+  Sister page to the live train map (trains.html).
+  The engine is plane-map.js; plane-radar.js is the "Radar" look, and what
+  devices that cannot run the street map get; plane-show.js is ambient mode.
+
+  URL: planes.html?city=nyc            the map
+       planes.html?city=nyc&show=1     straight into ambient mode
+       planes.html?show=1&tour=all     ambient mode, moving between cities
+-->
+<script src="polyfills.js?v=1"></script>
+<script src="paywall.js"></script>
+<script src="license.js?v=3" defer></script>
+<script src="kiosk-reload.js?v=2" defer></script>
+<script src="keepalive.js?v=3" defer></script>
+<script src="gate.js?v=3" defer></script>
+<script src="wake.js?v=1"></script>
+<script src="config.js?v=2"></script>
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="plane-map.css?v=1">
+</head>
+<body>
+<div id="map" role="region" aria-label="Map of planes in flight"></div>
+<aside class="pl-panel" aria-label="Planes on the map">
+  <header>
+    <a href="index.html" aria-label="Transit Project home"><img src="brand/mark-on-dark.svg" width="30" height="30" alt=""></a>
+    <select id="city" aria-label="City"></select>
+    <button type="button" id="fold" aria-expanded="false" aria-controls="groups">Airlines</button>
+  </header>
+  <p class="pl-count"><b id="count"></b> <span id="countlbl">planes in the air</span> <time id="clock"></time></p>
+  <p class="pl-feed" id="feed" role="status" hidden></p>
+  <div class="pl-modes" role="group" aria-label="Time">
+    <button type="button" id="livebtn" aria-pressed="true">Now</button>
+    <button type="button" id="replay" aria-pressed="false">Replay</button>
+  </div>
+  <input type="range" id="scrub" min="0" max="1000" aria-label="Time in the replay" hidden>
+  <p class="pl-hint" id="replayhint" hidden></p>
+  <div class="pl-screen"><button type="button" id="ambient">Ambient mode</button><button type="button" data-full>Full screen</button></div>
+  <div id="groups"></div>
+  <div class="pl-sys pl-look"><b>Map</b></div>
+  <div class="pl-modes pl-look2" role="group" aria-label="Map style"><button type="button" data-look="streets" aria-pressed="true">Streets</button><button type="button" data-look="radar" aria-pressed="false">Radar</button></div>
+  <p class="pl-note">The feed updates about every 30 seconds. Between updates, planes are flown along their last heading and speed.</p>
+</aside>
+<aside class="pl-card" id="card" aria-label="Selected plane or airport" hidden></aside>
+<div id="show" hidden>
+  <div class="sh-top"><span id="shCity"></span><time id="shClock"></time></div>
+  <div id="shCaption"></div>
+  <div class="sh-bar"><button type="button" id="shPause">Pause</button><button type="button" id="shNext">Next</button><button type="button" id="shTour" aria-pressed="false">This city only</button><button type="button" data-full>Full screen</button><button type="button" id="shExit">Exit</button></div>
+</div>
+<p id="status" role="status">Loading planes…</p>
+<script src="plane-radar.js?v=1"></script>
+<script src="plane-map.js?v=1"></script>
+<script src="plane-show.js?v=1" defer></script>
+</body>
+</html>

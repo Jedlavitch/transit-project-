@@ -616,8 +616,8 @@
     var menu = more.querySelector("#sgMenu"), mb = more.querySelector("#sgMoreBtn");
     /* Grouped: this flight · how it looks · elsewhere. Labels made
        consistent here ("tour ›" is a header link's wording, not a menu's). */
-    var groups = [["sgShareBtn", "sgHideBtn"], ["sgViewBtn", "sgDarkBtn"], ["logBtn", "tourBtn", "fsBtn"]];
-    var names = { logBtn: "Spotter\u2019s log", tourBtn: "Grand Tour", fsBtn: "Full screen" };
+    var groups = [["sgShareBtn", "sgHideBtn"], ["sgViewBtn", "sgDarkBtn"], ["planeMapBtn", "logBtn", "tourBtn", "fsBtn"]];
+    var names = { planeMapBtn: "Live plane map", logBtn: "Spotter\u2019s log", tourBtn: "Grand Tour", fsBtn: "Full screen" };
     groups.forEach(function (g, gi) {
       if (gi) { var hr = document.createElement("div"); hr.className = "sg-menu-sep"; hr.setAttribute("role", "separator"); menu.appendChild(hr); }
       g.forEach(function (id) {

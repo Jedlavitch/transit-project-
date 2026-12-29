@@ -461,6 +461,7 @@
     <button id="logBtn" title="Spotter's log">Log</button>
     <button id="setBtn" title="Customize">⚙︎</button>
     <button id="fsBtn" title="Full screen (F)"></button>
+    <a id="planeMapBtn" href="planes.html" title="Live plane map: every plane over the city, flying" onclick="window.location.href='planes.html?city='+CITY; return false;">planes ›</a>
     <a id="tourBtn" href="tour.html" title="Grand Tour — shuffle every city on one live map" onclick="window.location.href=this.href; return false;">tour ›</a>
     <!-- href is a fallback only: it is rewritten from CITY_CFG.board in boot(). It used to be
          hardcoded "dc.html", so ANY script error before boot() finished sent you to the DC
