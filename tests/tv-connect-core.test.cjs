@@ -18,7 +18,7 @@ test('every city and display view resolves to the correct first-party page',()=>
     // Seven US cities (and New Jersey, on New York's map) have trains to show; the others tour them.
     const tours=view.id==='trains'&&['amsterdam','cologne','stuttgart','rome','zurich'].includes(city.id);
     assert.equal(route.searchParams.get('city'),view.city&&!tours?city.id:null);
-    assert.equal(route.searchParams.get('tour'),view.id!=='trains'?null:tours?'all':'one');
+    assert.equal(route.searchParams.get('tour'),view.id==='planes'?'one':view.id!=='trains'?null:tours?'all':'one');
     assert.equal(route.searchParams.get('surface'),view.id==='projector'?'wall':null);
   }
 });

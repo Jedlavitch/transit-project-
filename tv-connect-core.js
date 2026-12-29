@@ -5,6 +5,7 @@
   var views=[
     {id:'live',name:'Live board',file:null,city:false},
     {id:'trains',name:'Live trains',file:'trains.html',city:true},
+    {id:'planes',name:'Live planes',file:'planes.html',city:true},
     {id:'sky',name:'Sky',file:'night.html',city:true},
     {id:'departures',name:'Departures',file:'flipboard.html',city:true},
     {id:'projector',name:'Projector',file:'projector.html',city:true},
@@ -17,6 +18,7 @@
   var trainCities=['dc','philly','nyc','nj','boston','chicago','la','sf'];
   function route(c,v){v=view(v&&typeof v==='object'?v.id:v);
     if(v.id==='trains')return v.file+'?show=1'+(trainCities.indexOf(c.id)<0?'&tour=all':'&tour=one&city='+encodeURIComponent(c.id));
+    if(v.id==='planes')return v.file+'?show=1&tour=one&city='+encodeURIComponent(c.id);      // planes fly over every city
     return (v.file||c.board)+(v.city?'?city='+encodeURIComponent(c.id)+(v.id==='projector'?'&surface=wall':''):'');}
   function publicBase(href){
     try{var u=new URL(href);if(u.protocol==='https:'&&!/^(localhost|127\.|\[?::1\]?)/i.test(u.hostname))return new URL('./',u).href;}catch(e){}
