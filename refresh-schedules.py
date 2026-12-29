@@ -23,6 +23,11 @@ WHAT IT DOES
     reads healthy while every NEC train is gone (NJ Transit, October 2026). So
     each line is also dated separately: see stopped_lines().
 
+    A rebuild can also arrive too early. BART swapped its feed for the January
+    2027 timetable two weeks before that timetable began, and the rebuilt bundle
+    had no trains until then. So a rebuilt bundle whose service has not started
+    yet keeps the old bundle's trips until it does: see carry_over().
+
 USAGE
     python3 refresh-schedules.py              # report only (default)
     python3 refresh-schedules.py --fix        # regenerate what needs it
@@ -197,6 +202,80 @@ def stopped_lines(bundle, today, days_window):
     return sorted(out, key=lambda r: (r["end"], r["line"]))
 
 
+def carry_over(old, new, today):
+    """`new`, plus the trips `old` still has to run before `new` begins.
+
+    -> `new` itself when there is no such gap, `old` itself when `new` has no
+    service at all or is in a format the old trips cannot be added to. Only a
+    whole bundle that starts late is filled: a single line missing until later
+    may really be suspended, and old trips would then be trains that do not run.
+
+    Carried trips are listed as dated additions in `exc`, not as `svc` ranges, so
+    they stop by themselves on the day `new` takes over. Yesterday comes along
+    too, for its trips that finish after midnight.
+    """
+    since, now = ymd(today - datetime.timedelta(days=1)), ymd(today)
+    new_dates, old_dates = service_dates(new), service_dates(old)
+    first = min((d for dates in new_dates.values() for d in dates), default="99999999")
+    gap = {sid: {d for d in dates if since <= d < first} for sid, dates in old_dates.items()}
+    if not any(d >= now for dates in gap.values() for d in dates):
+        return new
+    if first == "99999999" or old.get("v") != new.get("v"):
+        return old
+
+    out = dict(new)
+    # Agencies reuse service ids ("1", "WKDY") from one timetable to the next.
+    tag = "~" + str(old.get("generated", "old"))
+    ids = {sid: sid + tag if sid in new_dates else sid for sid, dates in gap.items() if dates}
+    out["exc"] = {d: {"add": list(ex.get("add", [])), "rem": list(ex.get("rem", []))}
+                  for d, ex in (new.get("exc") or {}).items()}
+    for sid, name in ids.items():
+        for d in sorted(gap[sid]):
+            out["exc"].setdefault(d, {"add": [], "rem": []})["add"].append(name)
+    trips = [dict(t, s=ids[t["s"]]) for t in old["trips"] if t.get("s") in ids]
+    # Compact ("v":2) trips point into shared tables by position.
+    for table, field in (("pats", "p"), ("offs", "o")):
+        if table in new:
+            out[table] = list(new[table])
+            index = {tuple(row): i for i, row in enumerate(out[table])}
+            for t in trips:
+                row = old[table][t[field]]
+                t[field] = index.setdefault(tuple(row), len(out[table]))
+                if t[field] == len(out[table]):
+                    out[table].append(row)
+    out["trips"] = new["trips"] + trips
+    known = {st["id"] for st in new["stations"]}
+    out["stations"] = new["stations"] + [st for st in old["stations"] if st["id"] not in known]
+    for key, value in old.items():      # routeLines, platforms and the like
+        if isinstance(value, dict) and key not in ("svc", "exc"):
+            out[key] = {**value, **(new.get(key) or {})}
+    return out
+
+
+def keep_running(name, before, today):
+    """Put back the service a rebuild of bundle `name` dropped too early.
+
+    `before` is the file's content from before its generator ran.
+    """
+    path = os.path.join(HERE, name)
+    try:
+        old = json.loads(before)
+    except ValueError:
+        return
+    try:
+        with open(path) as fh:
+            new = json.load(fh)
+    except (OSError, ValueError):
+        new = {}
+    kept = carry_over(old, new, today)
+    if kept is new:
+        return
+    with open(path, "w") as fh:
+        json.dump(kept, fh, separators=(",", ":"))
+    print(f"    {name}: the new timetable has not started, so "
+          + ("kept the old bundle" if kept is old else "kept the old trips until it does"))
+
+
 def audit(days_window):
     """Report on every bundle we know how to rebuild."""
     today = datetime.date.today()
@@ -310,8 +389,15 @@ def main():
     print(f"\nRegenerating via {len(scripts)} generator(s):")
     failed = []
     for s in scripts:
+        before = {}
+        for name in (n for n, g in GENERATORS.items() if g == s):
+            if os.path.exists(os.path.join(HERE, name)):
+                with open(os.path.join(HERE, name), "rb") as fh:
+                    before[name] = fh.read()
         if not run_generator(s):
             failed.append(s)
+        for name, content in before.items():
+            keep_running(name, content, today)
 
     # Only a bundle that is still EXPIRED is a problem worth naming. One that
     # merely reads "expiring" right after a rebuild is simply as far ahead as
