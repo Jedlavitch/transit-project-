@@ -57,7 +57,7 @@
   }
 
   var pref = saved();
-  if (pref === "0" || (pref !== "1" && !amazon)) return;
+  var auto = pref !== "0" && (pref === "1" || amazon);
 
   var SRC = "data:video/mp4;base64,AAAAHGZ0eXBtcDQyAAAAAWlzb21tcDQxbXA0MgAAAAFtZGF0AAAAAAAAAUYAAAA6BgUyR1ZK3FxMQz+U78URPNFDqAEAAAMAAQMAAAMAAQIAAAfQCwAAAwAAAwAAEbwMA4kFAw3/////gAAAAFMluCAAg///4eigPvFb7/D//DwSF++++++++oTFa666hKuuuuuuuoTrrrqEq6666666hOuuuoSrrrrrrr4//8PRfvvvrrrrrrrrrrrrrrrrrrrrwAAAACgh4QQHvwOn6EfNn+fs/nhSf/QVVn88KT/PCufz+fzwpP/Mqi/51UX8AAAAISHiCAc4z/VWf5s/+qs/nhaf54Xz+fz+eFp/5lUX/Oqi/gAAACEh4wwGuM+fo/n4j5/P5/P82f5/P5/P54Yn/mVRf86qL+AAAAAnIeQQBjoTvEeI4j5/P5/PxHz+fz+fiPn8/n8/zZ/5kGleaI/nVRfwAAAC4m1vb3YAAABsbXZoZAAAAADnKUoR5ylKEQAAAlgAAAXcAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAJudHJhawAAAFx0a2hkAAAAAecpShHnKUoRAAAAAQAAAAAAAAXcAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAABAAAAAQAAAAAAAJGVkdHMAAAAcZWxzdAAAAAAAAAABAAAF3AAAAAAAAQAAAAAB5m1kaWEAAAAgbWRoZAAAAADnKUoR5ylKEQAAAlgAAAXcVcQAAAAAADFoZGxyAAAAAAAAAAB2aWRlAAAAAAAAAAAAAAAAQ29yZSBNZWRpYSBWaWRlbwAAAAGNbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABTXN0YmwAAACcc3RzZAAAAAAAAAABAAAAjGF2YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAQABAAEgAAABIAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY//8AAAAiYXZjQwFCAAv/4QALJ0IAC6tBhvAgwigBAAQozjyAAAAACmZpZWwBAAAAAApjaHJtAAAAAAAYc3R0cwAAAAAAAAABAAAABQAAASwAAAAUc3RzcwAAAAAAAAABAAAAAQAAABFzZHRwAAAAACAQEBAQAAAAKHN0c2MAAAAAAAAAAgAAAAEAAAACAAAAAQAAAAMAAAABAAAAAQAAAChzdHN6AAAAAAAAAAAAAAAFAAAAlQAAACwAAAAlAAAAJQAAACsAAAAcc3RjbwAAAAAAAAADAAAALAAAAO0AAAE3";
 
@@ -77,6 +77,7 @@
     try { var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (_) {}
   }
   function start() {
+    if (v || pref === "0") return;
     make(); play();
     /* Autoplay can be refused until the first touch; and the OS pauses media
        when the page is hidden. Re-ask on both, and on a slow timer as a net. */
@@ -85,7 +86,9 @@
     document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") play(); });
     setInterval(play, 30000);
   }
-  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+  if (auto) { if (document.body) start(); else document.addEventListener("DOMContentLoaded", start); }
 
-  window.TBKeepAlive = { playing: function () { return !!(v && !v.paused); } };
+  /* start(): for a page in a mode that is only ever a display (trains.html's
+     ambient mode), on any device. ?keepalive=0 still wins. */
+  window.TBKeepAlive = { start: start, playing: function () { return !!(v && !v.paused); } };
 })();

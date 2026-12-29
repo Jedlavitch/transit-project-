@@ -77,6 +77,9 @@ GENERATORS = {
     "njt-phl-schedule.json":        "gen-njt-schedule.py",
     "njt-state-bus-schedule.json":  "gen-njt-state.py",
     "njt-state-rail-schedule.json": "gen-njt-state.py",
+    # the live train map (trains.html), one bundle per city
+    **{f"map-data/motion-{c}-schedule.json": f"gen-train-motion.py {c}" for c in
+       ("nyc", "dc", "philadelphia", "boston", "chicago", "sanfrancisco", "losangeles")},
 }
 
 # A line is reported when its own dates stop at least this many days before the
@@ -94,6 +97,18 @@ LINE_MIN_DAYS = 14
 
 def ymd(d):
     return d.strftime("%Y%m%d")
+
+
+def motion_as_calendar(bundle):
+    """A train map bundle in the shape the audit reads.
+
+    It holds several agencies, each with its own list of dates, so it is only as
+    good as the one that runs out first: a date counts while every agency has it.
+    """
+    systems = bundle["systems"]
+    last = min(max(s["days"]) for s in systems)
+    days = {d for s in systems for d in s["days"] if d <= last}
+    return {"svc": {}, "exc": {d: {"add": ["trains"]} for d in days}, "trips": []}
 
 
 def coverage_end(bundle):
@@ -194,6 +209,8 @@ def audit(days_window):
         try:
             with open(path) as fh:
                 bundle = json.load(fh)
+            if "systems" in bundle:
+                bundle = motion_as_calendar(bundle)
         except Exception as exc:  # a truncated/corrupt bundle should be rebuilt too
             rows.append({"name": name, "state": "unreadable", "end": None, "left": None,
                          "today": 0, "err": str(exc)})
@@ -226,13 +243,14 @@ def lines_summary(lines):
 
 
 def run_generator(script):
+    script, *extra = script.split()
     path = os.path.join(HERE, script)
     if not os.path.exists(path):
         print(f"    ! {script} not found -- skipped")
         return False
-    print(f"    running {script} …", flush=True)
+    print(f"    running {' '.join([script, *extra])} …", flush=True)
     try:
-        res = subprocess.run([sys.executable, path], cwd=HERE, capture_output=True,
+        res = subprocess.run([sys.executable, path, *extra], cwd=HERE, capture_output=True,
                              text=True, timeout=1800)
     except subprocess.TimeoutExpired:
         print(f"    ! {script} timed out after 30 min")

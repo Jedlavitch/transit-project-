@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" type="image/svg+xml" href="brand/favicon.svg">
+<meta name="theme-color" content="#17202b">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Live train map — Transit Project</title>
+<meta name="description" content="Watch every train in the city move along its track, live.">
+<!--
+  trains.html — every train in a city, moving along its real track.
+  The engine is train-map.js; its timetables are map-data/motion-<city>-schedule.json,
+  built by gen-train-motion.py.
+  train-map-lite.js draws it on devices that cannot run the street map.
+  train-show.js is ambient mode, for a screen left running.
+
+  URL: trains.html?city=nyc            the map
+       trains.html?city=nyc&show=1     straight into ambient mode
+       trains.html?show=1&tour=all     ambient mode, moving between cities
+-->
+<script src="polyfills.js?v=1"></script>
+<script src="paywall.js"></script>
+<script src="license.js?v=3" defer></script>
+<script src="kiosk-reload.js?v=2" defer></script>
+<script src="keepalive.js?v=3" defer></script>
+<script src="gate.js?v=3" defer></script>
+<script src="wake.js?v=1"></script>
+<script src="config.js?v=2"></script>
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="train-map.css?v=1">
+</head>
+<body>
+<div id="map" role="region" aria-label="Map of moving trains"></div>
+<aside class="tl-panel" aria-label="Trains on the map">
+  <header>
+    <a href="index.html" aria-label="Transit Project home"><img src="brand/mark-on-dark.svg" width="30" height="30" alt=""></a>
+    <select id="city" aria-label="City"></select>
+    <button type="button" id="fold" aria-expanded="false" aria-controls="systems">Lines</button>
+  </header>
+  <p class="tl-count"><b id="count"></b> trains moving <time id="clock"></time></p>
+  <div class="tl-modes" role="group" aria-label="Time">
+    <button type="button" id="livebtn" aria-pressed="true">Now</button>
+    <button type="button" id="lapse" aria-pressed="false">Time-lapse</button>
+  </div>
+  <div class="tl-screen"><button type="button" id="ambient">Ambient mode</button><button type="button" data-full>Full screen</button></div>
+  <input type="range" id="scrub" min="0" max="1439" aria-label="Time of day" hidden>
+  <div id="systems"></div>
+  <div class="tl-sys tl-look"><b>Map</b></div>
+  <div class="tl-modes" role="group" aria-label="Map style"><button type="button" data-look="streets" aria-pressed="true">Streets</button><button type="button" data-look="lines" aria-pressed="false">Lines only</button></div>
+  <p class="tl-note">Between stations, positions are estimated from arrival times.</p>
+</aside>
+<aside class="tl-card" id="card" aria-label="Selected train or station" hidden></aside>
+<div id="show" hidden>
+  <div class="sh-top"><span id="shCity"></span><time id="shClock"></time></div>
+  <div id="shCaption"></div>
+  <div class="sh-bar"><button type="button" id="shPause">Pause</button><button type="button" id="shNext">Next</button><button type="button" id="shTour" aria-pressed="false">This city only</button><button type="button" data-full>Full screen</button><button type="button" id="shExit">Exit</button></div>
+</div>
+<p id="status" role="status">Loading trains…</p>
+<script src="train-map-lite.js?v=1"></script>
+<script src="train-map.js?v=1"></script>
+<script src="train-show.js?v=1" defer></script>
+</body>
+</html>

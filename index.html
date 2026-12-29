@@ -63,7 +63,7 @@
   seconds to become interactive has already lost the visitor it was built for.
 -->
 
-<link rel="stylesheet" href="homepage.css?v=6">
+<link rel="stylesheet" href="homepage.css?v=7">
 </head>
 <body class="homepage">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -271,6 +271,7 @@ var CITIES = [
   {id:"zurich",    file:"zurich.html",        icon:"ZRH", name:"Zurich",        desc:"Tram · S-Bahn · SBB rail", sys:"#5ad1a0"}
 ];
 var VIEWS = [
+  {icon:"LIVE", name:"Live train map", desc:"Every train moving along its track, with an ambient mode for a spare screen",          file:"trains.html", sys:"#4ea1ff"},
   {icon:"SKY", name:"Sky view",       desc:"The nearest aircraft overhead, full screen, with the room lights to match", file:"night.html?city=dc", sys:"#b58cff"},
   {icon:"BRD", name:"Departure board",desc:"A split-flap board, the way a station concourse does it",                    file:"flipboard.html?city=dc", sys:"#ffd166"},
   {icon:"TOUR", name:"Grand Tour",     desc:"Every city's vehicles moving on one map at once",                            file:"tour.html", sys:"#3ad0c8"},
@@ -333,7 +334,7 @@ function el(tag, cls, txt){ var e=document.createElement(tag); if(cls) e.classNa
   var v=document.getElementById("viewGrid");
   VIEWS.forEach(function(x){
     var a=el("a","view"); a.href=x.file; a.style.setProperty("--sys", x.sys);
-    var icon=el("div","ico");var glyph={SKY:'air',BRD:'rail',TOUR:'network',SPOT:'scope'}[x.icon];
+    var icon=el("div","ico");var glyph={LIVE:'rail',SKY:'air',BRD:'rail',TOUR:'network',SPOT:'scope'}[x.icon];
     icon.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-'+glyph+'"></use></svg><span>'+x.icon+'</span>';a.appendChild(icon);
     a.appendChild(el("div","nm", x.name));
     a.appendChild(el("div","ds", x.desc));

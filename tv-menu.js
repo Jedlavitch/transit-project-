@@ -24,6 +24,7 @@ var CITIES = [
 
 
 var VIEWS = [
+  {id:'trains',name:'Live trains',desc:'Every train moving, all day long.',file:'trains.html',perCity:true,color:'#8fb4f2'},
   {id:'sky',name:'Sky',desc:'Follow the aircraft overhead.',file:'night.html',perCity:true,color:'#9eaee3'},
   {id:'board',name:'Departures',desc:'A classic split-flap departure board.',file:'flipboard.html',perCity:true,color:'#dcc18b'},
   {id:'projector',name:'Projector',desc:'Your city skyline, after dark.',file:'projector.html',perCity:true,color:'#8dc8bd'},
@@ -39,7 +40,8 @@ var castSelection={name:currentCity.name,href:currentCity.file};
 var tiles=[],idx=0,painting=0;
 function svg(id,cls){return '<svg aria-hidden="true"'+(cls?' class="'+cls+'"':'')+'><use href="#tv-'+id+'"/></svg>';}
 function targetCity(){return currentCity.id;}
-function buildViewHref(v){return v.file+(v.perCity?'?city='+targetCity()+(v.id==='projector'?'&surface=wall':''):'');}
+function buildViewHref(v){if(v.id==='trains')return window.TBTVConnectCore.route(currentCity,'trains');
+  return v.file+(v.perCity?'?city='+targetCity()+(v.id==='projector'?'&surface=wall':''):'');}
 function rememberCity(){try{localStorage.setItem(LAST_KEY,currentCity.id);}catch(e){}}
 function open(href,city){if(city){try{localStorage.setItem(LAST_KEY,city);}catch(e){}}window.location.href=href;}
 function paintSkyline(){
