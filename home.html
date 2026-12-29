@@ -457,8 +457,9 @@ const ymd = d => `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${S
 function activeServices(s, date){
   const y=ymd(date), dow=(date.getDay()+6)%7, act=new Set();
   for(const id in s.svc){ const v=s.svc[id]; if(y>=v.start && y<=v.end && v.dow[dow]) act.add(id); }
+  const due=act.size;   // the agency took off everything due today: a holiday, not an expired timetable
   const ex=s.exc&&s.exc[y]; if(ex){ (ex.rem||[]).forEach(x=>act.delete(x)); (ex.add||[]).forEach(x=>act.add(x)); }
-  if(!act.size){ for(const id in s.svc){ if(s.svc[id].dow[dow]) act.add(id); } if(act.size) s._stale=true; }
+  if(!act.size && !due){ for(const id in s.svc){ if(s.svc[id].dow[dow]) act.add(id); } if(act.size) s._stale=true; }
   return act;
 }
 /* Departures from a set of stops in the next 3 hours, including trips the

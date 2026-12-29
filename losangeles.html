@@ -809,7 +809,7 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css" />
 <link rel="stylesheet" href="transit-map.css?v=1" />
-<script src="transit-map.js?v=9"></script>
+<script src="transit-map.js?v=10"></script>
 <script>
 "use strict";
 /* =========================================================================
@@ -1413,6 +1413,7 @@ function activeServices(s, parts){
   const {y,dow}=parts;
   const act=new Set();
   for(const id in s.svc){ const v=s.svc[id]; if(y>=v.start && y<=v.end && v.dow[dow]) act.add(id); }
+  const due=act.size;                                     // before holidays are taken off
   const ex=s.exc[y]; if(ex){ (ex.rem||[]).forEach(x=>act.delete(x)); (ex.add||[]).forEach(x=>act.add(x)); }
   /* Bundled calendars EXPIRE. Agencies publish only a few weeks ahead, and
      when the last date passes this set comes back empty and the card goes
@@ -1421,8 +1422,11 @@ function activeServices(s, parts){
      current; this is the last resort if that ever stops running: fall back
      to the same weekday from the calendar we do have. Times drift from
      reality as the bundle ages, so the boards label it "stale schedule"
-     rather than passing it off as current. */
-  if(!act.size){
+     rather than passing it off as current.
+     A day the timetable does cover is different: when the agency has taken off
+     everything due that day (MARC on New Year's Day), there are no trains, and
+     an ordinary weekday must not be shown instead. */
+  if(!act.size && !due){
     for(const id in s.svc){ const v=s.svc[id]; if(v.dow[dow]) act.add(id); }
     if(act.size) s._stale=true;
   }

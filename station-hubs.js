@@ -48,13 +48,15 @@
   function cityNowAt(ms,tz){var p={};new Intl.DateTimeFormat('en-CA',{timeZone:tz,hourCycle:'h23',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date(ms)).forEach(function(x){p[x.type]=x.value;});return +p.hour*60+ +p.minute;}
 
   /* The same rule every board uses, including the fallback to the same weekday
-     when a calendar has run out, which is flagged rather than passed off as current. */
+     when a calendar has run out, which is flagged rather than passed off as current.
+     A day whose service the agency took off (a holiday) stays empty. */
   function activeServices(table,day){
     var act=new Set(),id;
     for(id in table.svc){var v=table.svc[id];if(day.ymd>=v.start&&day.ymd<=v.end&&v.dow[day.dow])act.add(id);}
+    var due=act.size;
     var ex=table.exc&&table.exc[day.ymd];
     if(ex){(ex.rem||[]).forEach(function(x){act.delete(x);});(ex.add||[]).forEach(function(x){act.add(x);});}
-    if(!act.size){for(id in table.svc){if(table.svc[id].dow[day.dow])act.add(id);}if(act.size)table.stale=true;}
+    if(!act.size&&!due){for(id in table.svc){if(table.svc[id].dow[day.dow])act.add(id);}if(act.size)table.stale=true;}
     return act;
   }
 
