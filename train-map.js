@@ -453,10 +453,9 @@
   const zoomFor = z => z - (Math.min(innerWidth, innerHeight * 1.4) < 700 ? .8 : 0);
   /* The street map if this browser can draw it, plain lines if not. A device that
      fails or crawls is remembered, so a Portal does not repeat the experiment. */
-  async function makeMap(view, center, zoom) {
+  async function makeMap(view, center, zoom, look) {
     const at = center || [view[0], view[1]], z = zoom == null ? zoomFor(view[2]) : zoom;
-    const look = store.get("tb.trains.look");
-    if (look !== "lines") {
+    if ((look || store.get("tb.trains.map")) !== "lines") {
       try { await streetMap(at, z); wire(); map.on("render", () => { if (moving) draw(performance.now()); }); return; }   // drawing in the map's own frame keeps trains on the track in a pan
       catch (e) { console.warn("Street map unavailable, drawing lines only.", e); try { if (map) map.remove(); } catch (_) {} $("#map").innerHTML = ""; S.noStreets = true; }
     }
@@ -487,9 +486,10 @@
   async function useLook(look, auto) {
     if (swapping || !map || !S.data) return; swapping = true;
     try {
-      store.set("tb.trains.look", look); const c = map.getCenter(), z = map.getZoom();
+      if (!auto) store.set("tb.trains.map", look);                          // only a person's choice is remembered
+      const c = map.getCenter(), z = map.getZoom();
       try { map.remove(); } catch (_) {} $("#map").innerHTML = ""; map = null; drawn = [];
-      await makeMap(S.data.view, [c.lng, c.lat], z); layNetwork(); applyFilter(); paintLook();
+      await makeMap(S.data.view, [c.lng, c.lat], z, look); layNetwork(); applyFilter(); paintLook();
     } finally { swapping = false; }
   }
   function paintLook() { const l = map && map.lite; document.querySelectorAll("[data-look]").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.look === "lines") === !!l))); }
@@ -631,16 +631,17 @@
   /* A small device should be smooth before it is detailed. Two slow stretches in a
      row: first draw fewer pixels, then give up the street map. Only ever goes down,
      and only while visible, because a hidden page is throttled on purpose. */
-  let w0 = 0, wn = 0, wl = 0, slowRuns = 0;
+  let gaps = [], spent = 0, wl = 0, slowRuns = 0;
   function watch(wall) {
-    // One long gap means the browser parked the page, not that the device is slow.
-    const parked = wall - wl > 400; wl = wall;
-    if (parked || document.hidden || !map || !S.data) { w0 = wall; wn = 0; return; }
-    wn++; if (wall - w0 < 5000) return;
-    const ms = (wall - w0) / wn; w0 = wall; wn = 0;
-    slowRuns = ms > 55 ? slowRuns + 1 : 0;
-    if (slowRuns < 2) return; slowRuns = 0;
-    if (!S.slow) { S.slow = true; store.set("tb.trains.slow", "1"); if (map.setPixelRatio) map.setPixelRatio(1); size(); }
+    const gap = wall - wl; wl = wall;
+    if (document.hidden || !map || !S.data || Date.now() - (S.openedAt || 0) < 8000) { gaps = []; spent = 0; return; }      // loading a city is not a fair test
+    if (gap > 900) return;                                  // a page out of sight gets one frame a second: that is the browser, not the device
+    gaps.push(gap); spent += gap; if (spent < 5000) return;
+    // The middle frame, not the average: a few stalls while something else is busy must not cost anyone the street map.
+    const mid = gaps.sort((x, y) => x - y)[gaps.length >> 1]; gaps = []; spent = 0;
+    slowRuns = mid > 50 ? slowRuns + 1 : 0;
+    if (slowRuns < 3) return; slowRuns = 0;
+    if (!S.slow) { S.slow = true; if (map.setPixelRatio) map.setPixelRatio(1); size(); }
     else if (!map.lite) useLook("lines", true);
   }
 
@@ -799,7 +800,6 @@
   }
   ["fullscreenchange", "webkitfullscreenchange"].forEach(k => { document.addEventListener(k, paintFs); if (fsDoc() !== document) fsDoc().addEventListener(k, paintFs); }); paintFs();
   if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) document.documentElement.classList.add("no-fs");
-  S.slow = store.get("tb.trains.slow") === "1";
   /* What train-show.js drives, and handy from the console. */
   window.TBTrains = { state: S, carsOf, carShort, carLine, CITIES, now, target, setLapse, open, refresh, draw, applyFilter, fullscreen, inFull: () => !!fsEl(), serviceDay, clock, wait, badge, label, esc, zoomFor, store, isLive, map: () => map, stations: () => stationsAt, pointAt, startOf, endOf, paintLook };
   start();
