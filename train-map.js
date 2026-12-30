@@ -723,6 +723,7 @@
   async function open(city, quietly) {
     clearTimeout(retry);
     const token = ++S.token;
+    if (!quietly) { $("#city").value = city; if (window.TBViewSwitch) TBViewSwitch(city); }   // a way out, even if the map never loads
     if (!quietly) { $("#status").textContent = "Loading trains…"; $("#status").hidden = false; }
     try {
       // The city on screen keeps running until the next one has arrived, so a lost connection never blanks it.
@@ -733,7 +734,7 @@
       data.systems.forEach(prepare); S.city = city; S.data = data; S.systems = data.systems;
       S.off = new Set((store.get("tb.trains.off." + city) || "").split("\n").filter(Boolean));
       layNetwork(); applyFilter(); buildLines(); setLapse(false); paintLook(); S.openedAt = Date.now(); tries = 0;
-      $("#city").value = city; store.set("tb.trains.city", city); document.title = data.name + " live train map — Transit Project";
+      $("#city").value = city; if (quietly && window.TBViewSwitch) TBViewSwitch(city); store.set("tb.trains.city", city); document.title = data.name + " live train map — Transit Project";
       const u = new URL(location); u.searchParams.set("city", city); history.replaceState(null, "", u);
       $("#status").hidden = true; return true;
     } catch (e) {

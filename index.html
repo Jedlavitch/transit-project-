@@ -63,7 +63,7 @@
   seconds to become interactive has already lost the visitor it was built for.
 -->
 
-<link rel="stylesheet" href="homepage.css?v=8">
+<link rel="stylesheet" href="homepage.css?v=9">
 </head>
 <body class="homepage">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -80,7 +80,7 @@
 <div class="wrap">
   <header class="site-header">
     <a class="brand" href="index.html" aria-label="Transit Project — home"><img class="brandmark" data-theme-mark src="brand/mark-on-dark.svg" width="44" height="44" alt=""><span class="brand-type"><span class="wordmark">Transit Project</span></span></a>
-    <nav aria-label="Main navigation"><a href="#whats-new">What’s new</a><a href="#cities">Cities</a><a href="#preview">Views</a><a href="#faq">FAQ</a></nav>
+    <nav aria-label="Main navigation"><a href="#whats-new">What’s new</a><a href="#cities">Cities</a><a href="#views">Views</a><a href="#faq">FAQ</a></nav>
     <div class="header-actions"><div class="theme-switch" role="group" aria-label="Homepage appearance"><button type="button" data-home-theme="dark" aria-label="Dark mode" aria-pressed="true" title="Use dark mode"><svg><use href="#icon-moon"></use></svg><span>Dark</span></button><button type="button" data-home-theme="light" aria-label="Light mode" aria-pressed="false" title="Use light mode"><svg><use href="#icon-sun"></use></svg><span>Light</span></button></div><a class="acct" id="navAccount" href="profile.html?from=index.html" aria-label="Your account" title="Your licence, devices and sign-in"><span class="av" id="navAvatar" aria-hidden="true"></span><span id="navAccountLabel">Your account</span></a><a class="header-cta" id="navBuy" href="buy.html">Get a license ↗</a></div>
   </header>
   <main id="main">
@@ -151,6 +151,10 @@
               </div>
             </div>
           </div>
+        </article>
+        <article class="feature-mini">
+          <svg class="feature-icon" aria-hidden="true"><use href="#icon-rail"></use></svg>
+          <div><h3>Live train and plane maps</h3><p>Watch every train and plane in your city move, or leave the map running on a spare screen.</p><div class="feature-links"><a data-city-view="trains" href="trains.html">Watch trains <span aria-hidden="true">↗</span></a><a data-city-view="planes" href="planes.html">Watch planes <span aria-hidden="true">↗</span></a></div></div>
         </article>
         <article class="feature-mini">
           <svg class="feature-icon" aria-hidden="true"><use href="#icon-network"></use></svg>
@@ -271,13 +275,25 @@ var CITIES = [
   {id:"zurich",    file:"zurich.html",        icon:"ZRH", name:"Zurich",        desc:"Tram · S-Bahn · SBB rail", sys:"#5ad1a0"}
 ];
 var VIEWS = [
-  {icon:"LIVE", name:"Live train map", desc:"Every train moving along its track, with an ambient mode for a spare screen",          file:"trains.html", sys:"#4ea1ff"},
-  {icon:"FLY", name:"Live plane map", desc:"Every plane over your city, flying as you watch, with an ambient mode too",               file:"planes.html", sys:"#8fd3ff"},
-  {icon:"SKY", name:"Sky view",       desc:"The nearest aircraft overhead, full screen, with the room lights to match", file:"night.html?city=dc", sys:"#b58cff"},
-  {icon:"BRD", name:"Departure board",desc:"A split-flap board, the way a station concourse does it",                    file:"flipboard.html?city=dc", sys:"#ffd166"},
+  {icon:"LIVE", name:"Live train map", desc:"Every train moving along its track, with an ambient mode for a spare screen",          file:"trains.html", city:1, sys:"#4ea1ff"},
+  {icon:"FLY", name:"Live plane map", desc:"Every plane over your city, flying as you watch, with an ambient mode too",               file:"planes.html", city:1, sys:"#8fd3ff"},
+  {icon:"SKY", name:"Sky view",       desc:"The nearest aircraft overhead, full screen, with the room lights to match", file:"night.html?city=dc", city:1, sys:"#b58cff"},
+  {icon:"BRD", name:"Departure board",desc:"A split-flap board, the way a station concourse does it",                    file:"flipboard.html?city=dc", city:1, sys:"#ffd166"},
   {icon:"TOUR", name:"Grand Tour",     desc:"Every city's vehicles moving on one map at once",                            file:"tour.html", sys:"#3ad0c8"},
-  {icon:"SPOT", name:"Spotter",        desc:"Log what you see from the platform — a phone app, no sign-up needed",               file:"spot.html", sys:"#33d17a"}
+  {icon:"SPOT", name:"Spotter",        desc:"Log what you see from the platform — a phone app, no sign-up needed",               file:"spot.html", sys:"#33d17a"},
+  {icon:"PROJ", name:"Projector",      desc:"Your city skyline after dark, or the night sky on your ceiling",            file:"projector.html?city=dc&surface=wall", city:1, sys:"#8dc8bd"},
+  {icon:"HOME", name:"Home screen",    desc:"Weather, the sky and your next departures, for a kitchen display",       file:"home.html", sys:"#d4ab8b"},
+  {icon:"TV", name:"TV menu",          desc:"Pick a city and a view with a remote, and send it to your TV",             file:"tv.html", sys:"#87b9ca"}
 ];
+/* Every view opens on the city somebody last chose, when that view has it. */
+var NO_TRAINS = ["amsterdam","cologne","stuttgart","rome","zurich"];
+function cityView(file){
+  var id=null; try{ id=localStorage.getItem("tb.lastCity"); }catch(e){}
+  if(!CITIES.some(function(c){ return c.id===id; })) return file;
+  if(/^trains/.test(file) && NO_TRAINS.indexOf(id)>=0) return file;
+  return file.split("?")[0]+"?city="+id+(/surface=wall/.test(file)?"&surface=wall":"");
+}
+document.querySelectorAll("[data-city-view]").forEach(function(a){ a.href=cityView(a.getAttribute("href")); });
 
 /* The headings count the array rather than restating it. I wrote "twelve"
    here from memory and there are eleven -- and cities are being added, so a
@@ -334,8 +350,8 @@ function el(tag, cls, txt){ var e=document.createElement(tag); if(cls) e.classNa
 
   var v=document.getElementById("viewGrid");
   VIEWS.forEach(function(x){
-    var a=el("a","view"); a.href=x.file; a.style.setProperty("--sys", x.sys);
-    var icon=el("div","ico");var glyph={LIVE:'rail',FLY:'air',SKY:'air',BRD:'rail',TOUR:'network',SPOT:'scope'}[x.icon];
+    var a=el("a","view"); a.href=x.city?cityView(x.file):x.file; a.style.setProperty("--sys", x.sys);
+    var icon=el("div","ico");var glyph={LIVE:'rail',FLY:'air',SKY:'air',BRD:'rail',TOUR:'network',SPOT:'scope',PROJ:'moon',HOME:'sun',TV:'tv'}[x.icon];
     icon.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-'+glyph+'"></use></svg><span>'+x.icon+'</span>';a.appendChild(icon);
     a.appendChild(el("div","nm", x.name));
     a.appendChild(el("div","ds", x.desc));

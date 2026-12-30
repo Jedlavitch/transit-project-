@@ -180,12 +180,13 @@
 .section-index { display: none; }
 .feature-grid { display: grid; grid-template-columns: minmax(0, 1.23fr) minmax(0, 1fr); gap: 12px; }
 .feature-projector, .feature-mini { min-width: 0; border: 1px solid var(--home-line); border-radius: 12px; background: var(--home-panel); }
-.feature-projector { grid-row: span 3; display: flex; flex-direction: column; }
+.feature-projector { grid-row: span 4; display: flex; flex-direction: column; }
 .feature-copy { padding: clamp(20px, 2.4vw, 31px); }
 .feature-tag { margin: 0 0 9px; color: var(--blue-ink); font: 500 12px var(--mono); }
 .feature-projector h3 { margin: 0 0 9px; font: 700 clamp(25px, 3vw, 37px)/1.1 var(--display); letter-spacing: -.04em; }
 .feature-copy p:not(.feature-tag), .feature-mini p { margin: 0 0 8px; color: var(--home-muted); font-size: 14px; line-height: 1.6; }
 .feature-grid a { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; color: var(--teal-ink); font-weight: 600; font-size: 13px; }
+.feature-links { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .feature-grid a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .projector-preview {
   min-width: 0;

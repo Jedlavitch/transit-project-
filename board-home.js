@@ -29,7 +29,12 @@
     var sky = links.querySelector('a[href*="night.html"]');
     var cityId = "dc";
     try { cityId = new URL(sky ? sky.href : location.href).searchParams.get("city") || "dc"; } catch (_) {}
+    // The homepage offers the city you were last on, however you got to it.
+    if (sky) try { localStorage.setItem("tb.lastCity", cityId); } catch (_) {}
+    var hasTrainMap = ["dc", "philly", "nyc", "nj", "boston", "chicago", "la", "sf"].indexOf(cityId) >= 0;
     var iconPaths = {
+      trains:'<rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 10h14M8 18l-2 3m10-3 2 3"/>',
+      planes:'<circle cx="12" cy="12" r="9"/><path d="m16 8-3 9-2-4-4-2z"/>',
       sky:'<path d="m3 14 8-2 6-9 2 1-2 8 5 3v2l-7-1-3 5h-2l1-6-8 1z"/>',
       board:'<rect x="2" y="4" width="20" height="17" rx="2"/><path d="M2 12h20M9 4v17m7-17v17"/>',
       projector:'<path d="M3 4h18v14H3zm9 14v4m-4 0h8M6 13l4-4 4 3 4-5"/>',
@@ -55,17 +60,19 @@
     links.appendChild(head); links.appendChild(tools); links.appendChild(preview);
     function metadata(a) {
       var href = a.getAttribute("href") || "", text = a.textContent.trim();
-      if (/cam=/.test(href)) return {key:"camera",name:text,desc:"Live runway camera",order:2};
-      if (/night\.html/.test(href)) return {key:"sky",name:"Sky",desc:"Follow the aircraft overhead",order:0};
-      if (/flipboard\.html/.test(href)) return {key:"board",name:"Departures",desc:"A classic split-flap board",order:1};
-      if (/projector\.html/.test(href)) return {key:"projector",name:"Projector",desc:"Your city skyline, after dark",order:3};
-      if (/home\.html/.test(href)) return {key:"home",name:"Home",desc:"Weather, sky, and your day",order:4};
+      if (/cam=/.test(href)) return {key:"camera",name:text,desc:"Live runway camera",order:4};
+      if (/trains\.html/.test(href)) return {key:"trains",name:"Live trains",desc:"Every train, moving on its track",order:1};
+      if (/planes\.html/.test(href)) return {key:"planes",name:"Live planes",desc:"Every plane over the city",order:2};
+      if (/night\.html/.test(href)) return {key:"sky",name:"Sky",desc:"Follow the aircraft overhead",order:3};
       if (/tour\.html/.test(href)) return {key:"tour",name:"Grand Tour",desc:"Watch every city on one map",order:5};
-      if (/tv\.html/.test(href)) return {key:"tv",name:"TV menu",desc:"Choose a city and a display",order:6};
+      if (/flipboard\.html/.test(href)) return {key:"board",name:"Departures",desc:"A classic split-flap board",order:7};
+      if (/projector\.html/.test(href)) return {key:"projector",name:"Projector",desc:"Your city skyline, after dark",order:8};
+      if (/home\.html/.test(href)) return {key:"home",name:"Home",desc:"Weather, sky, and your day",order:9};
+      if (/tv\.html/.test(href)) return {key:"tv",name:"TV menu",desc:"Choose a city and a display",order:10};
       if (/spot\.html/.test(href)) return {key:"spot",name:"Spotter",desc:"Log the things you see",tool:true};
       if (/leaderboard|best/i.test(href + " " + text)) return {key:"best",name:"Highlights",desc:"The most interesting sightings",tool:true};
       if (/profile|account/i.test(href + " " + text)) return {key:"account",name:"Account",desc:"Your account and saved settings",tool:true};
-      return {key:"tv",name:text,desc:a.getAttribute("title") || "Open this view",order:7};
+      return {key:"tv",name:text,desc:a.getAttribute("title") || "Open this view",order:11};
     }
     function decorate(a) {
       if (a.classList.contains("tb-view-card") || a.classList.contains("tb-view-tool")) return;
@@ -73,7 +80,7 @@
       a.classList.add(info.tool ? "tb-view-tool" : "tb-view-card");
       a.setAttribute("data-view-kind", info.key);
       a.setAttribute("aria-label", info.name + " — " + info.desc);
-      a.setAttribute("data-view-order", info.order == null ? 10 : info.order);
+      a.setAttribute("data-view-order", info.order == null ? 12 : info.order);
       a.style.setProperty("--view-delay", (info.order || 0) * 35 + "ms");
       a.textContent = "";
       var art = document.createElement("span"); art.className = "tb-view-icon"; art.innerHTML = icon(info.key);
@@ -86,11 +93,28 @@
       a.addEventListener("focus", function () { preview.textContent = info.name + " · " + info.desc; });
       a.addEventListener("click", function () { try { localStorage.setItem("tb.tvLastCity", cityId); } catch (_) {} });
       links.insertBefore(a, info.tool ? preview : tools);
-      [].slice.call(links.querySelectorAll("a.tb-view-card")).sort(function (a, b) { return +a.dataset.viewOrder - +b.dataset.viewOrder; }).forEach(function (node) { links.insertBefore(node, tools); });
+      arrange();
     }
+    // Two groups: what to watch now, and what to leave up on a screen.
+    function arrange() {
+      var nodes = [].slice.call(links.querySelectorAll(".tb-view-card,.tb-view-group")).sort(function (a, b) { return +a.dataset.viewOrder - +b.dataset.viewOrder; });
+      var run = [];
+      function close() { run.forEach(function (n, i) { n.classList.toggle("tb-view-wide", run.length % 2 === 1 && i === run.length - 1); }); run = []; }
+      nodes.forEach(function (node) {
+        links.insertBefore(node, tools);
+        if (node.classList.contains("tb-view-group")) close(); else run.push(node);
+      });
+      close();
+    }
+    [["Watch it live", 0], ["Put it on a screen", 6]].forEach(function (g) {
+      var label = document.createElement("p"); label.className = "tb-view-group"; label.textContent = g[0];
+      label.setAttribute("data-view-order", g[1]); links.insertBefore(label, tools);
+    });
     original.forEach(decorate);
-    [{id:"projectorViewBtn",href:"projector.html?city=" + encodeURIComponent(cityId) + "&surface=wall",text:"Projector"},
-     {id:"homeViewBtn",href:"home.html",text:"Home"}].forEach(function (entry) {
+    [hasTrainMap && {id:"trainMapViewBtn",href:"trains.html?city=" + encodeURIComponent(cityId),text:"Live trains"},
+     {id:"planeMapViewBtn",href:"planes.html?city=" + encodeURIComponent(cityId),text:"Live planes"},
+     {id:"projectorViewBtn",href:"projector.html?city=" + encodeURIComponent(cityId) + "&surface=wall",text:"Projector"},
+     {id:"homeViewBtn",href:"home.html",text:"Home"}].filter(Boolean).forEach(function (entry) {
       if ([].some.call(links.querySelectorAll("a"), function (a) { return a.getAttribute("href").split("?")[0] === entry.href.split("?")[0]; })) return;
       var a = document.createElement("a"); a.id = entry.id; a.href = entry.href; a.textContent = entry.text; decorate(a);
     });
@@ -110,7 +134,7 @@
       var rect = links.getBoundingClientRect(), shift = rect.left < 14 ? 14 - rect.left : rect.right > innerWidth - 14 ? innerWidth - 14 - rect.right : 0;
       if (shift) links.style.transform = "translateX(" + shift / scale + "px)";
     }
-    views.addEventListener("toggle", function () { summary.setAttribute("aria-expanded", String(views.open)); position(); if (!views.open) preview.textContent = defaultHint; });
+    views.addEventListener("toggle", function () { summary.setAttribute("aria-expanded", String(views.open)); document.documentElement.classList.toggle("tb-views-open", views.open); position(); if (!views.open) preview.textContent = defaultHint; });
     summary.addEventListener("keydown", function (e) { if (e.key === "ArrowDown") { e.preventDefault(); views.open = true; position(); var first = links.querySelector("a.tb-view-card"); if (first) first.focus(); } });
     links.addEventListener("keydown", function (e) {
       var list = [].slice.call(links.querySelectorAll("a")), at = list.indexOf(document.activeElement), next;

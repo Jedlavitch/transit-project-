@@ -462,6 +462,7 @@
     <button id="setBtn" title="Customize">⚙︎</button>
     <button id="fsBtn" title="Full screen (F)"></button>
     <a id="planeMapBtn" href="planes.html" title="Live plane map: every plane over the city, flying" onclick="window.location.href='planes.html?city='+CITY; return false;">planes ›</a>
+    <a id="trainMapBtn" href="trains.html" title="Live train map: every train in the city, moving" onclick="window.location.href='trains.html?city='+CITY; return false;">trains ›</a>
     <a id="tourBtn" href="tour.html" title="Grand Tour — shuffle every city on one live map" onclick="window.location.href=this.href; return false;">tour ›</a>
     <!-- href is a fallback only: it is rewritten from CITY_CFG.board in boot(). It used to be
          hardcoded "dc.html", so ANY script error before boot() finished sent you to the DC
@@ -472,7 +473,9 @@
       nyc:"nyc.html",boston:"boston.html",amsterdam:"amsterdam.html",la:"losangeles.html",
       sf:"sanfrancisco.html",zurich:"zurich.html",cologne:"cologne.html",stuttgart:"stuttgart.html",rome:"rome.html",chicago:"chicago.html"};
       var c=new URLSearchParams(location.search).get("city"), a=document.getElementById("boardBtn");
-      if(a && m[c]) a.setAttribute("href", m[c]);}catch(e){}})();</script>
+      if(a && m[c]) a.setAttribute("href", m[c]);
+      // Only the US systems have a train map.
+      if(/^(amsterdam|zurich|cologne|stuttgart|rome)$/.test(c)) document.getElementById("trainMapBtn").remove();}catch(e){}})();</script>
   </header>
 
   <div id="settings">
@@ -3904,7 +3907,7 @@ function boot(){
 function safeBoot(){ try{ boot(); }catch(e){ console.error("boot() failed, retrying:", e); setTimeout(()=>{ try{ boot(); }catch(e2){ console.error("boot() retry failed:", e2); } }, 150); } }
 if(document.readyState === "loading"){ document.addEventListener("DOMContentLoaded", safeBoot); } else { safeBoot(); }
 </script>
-<script src="sky-glass.js?v=10" defer></script>
+<script src="sky-glass.js?v=11" defer></script>
 <script src="sky-airport.js?v=8" defer></script>
 <script src="sky-cams.js?v=7" defer></script>
 <script src="sky-landmarks.js?v=2" defer></script>

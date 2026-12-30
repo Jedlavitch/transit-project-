@@ -27,7 +27,7 @@
 <script src="wake.js?v=1"></script>
 <script src="config.js?v=2"></script>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
-<link rel="stylesheet" href="train-map.css?v=2">
+<link rel="stylesheet" href="train-map.css?v=3">
 </head>
 <body>
 <div id="map" role="region" aria-label="Map of moving trains"></div>
@@ -37,6 +37,7 @@
     <select id="city" aria-label="City"></select>
     <button type="button" id="fold" aria-expanded="false" aria-controls="systems">Lines</button>
   </header>
+  <nav id="views" class="tl-views" aria-label="Other views of this city"></nav>
   <p class="tl-count"><b id="count"></b> trains moving <time id="clock"></time></p>
   <div class="tl-modes" role="group" aria-label="Time">
     <button type="button" id="livebtn" aria-pressed="true">Now</button>
@@ -57,7 +58,8 @@
 </div>
 <p id="status" role="status">Loading trains…</p>
 <script src="train-map-lite.js?v=1"></script>
-<script src="train-map.js?v=2"></script>
+<script src="view-switch.js?v=1"></script>
+<script src="train-map.js?v=3"></script>
 <script src="train-show.js?v=2" defer></script>
 </body>
 </html>

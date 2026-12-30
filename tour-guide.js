@@ -141,14 +141,14 @@
     {
       el: ".city-picker select",
       title: "Change city",
-      body: "Eleven cities share this board. Pick one here and everything — map, departures, " +
+      body: "Thirteen cities share this board. Pick one here and everything — map, departures, " +
             "alerts — switches with it.",
     },
     {
-      el: "#nightBtn",
-      title: "Sky view",
-      body: "A full-screen view of the single nearest aircraft: where it came from, where it is going, " +
-            "and its real flight path. It also does trains, buses and the space station.",
+      el: ".tb-board-views > summary",
+      title: "Other ways to watch",
+      body: "Views opens everything else for this city: live maps of every train and plane, Sky for the " +
+            "nearest flight, and displays to leave up on a TV.",
     },
     {
       el: "#settingsBtn",
@@ -346,7 +346,7 @@
     lbl.className = "section-lbl"; lbl.textContent = "Guided tour";
     var p = document.createElement("p");
     p.style.cssText = "font-size:12px; margin:6px 0 8px";
-    p.textContent = "A quick walk through changing city, Sky view, your location and following a vehicle.";
+    p.textContent = "A quick walk through changing city, the other views, your location and following a vehicle.";
     var btn = document.createElement("button");
     btn.type = "button"; btn.className = "ghost"; btn.textContent = "Show me around";
     btn.onclick = function () {

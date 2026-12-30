@@ -735,7 +735,7 @@
     clearTimeout(retry); const c = CITIES.find(x => x.key === key) || CITIES[0], token = ++S.token;
     if (S.replay) setReplay(false); setFollow(false);
     S.city = c; S.planes.clear(); seenAt.clear(); S.past = []; S.sel = S.airport = null; S.focus = ""; S.count = null; S.okAt = 0; S.counts = {}; S.fault = ""; S.events = []; S.rings = []; S.tally = null; S.spot = S.journey = null; S.wide = false; S.newsAt = 0; S.startedAt = Date.now(); waitUntil = 0; fails = 0; radius = RADIUS_NM;
-    $("#city").value = c.key; $("#status").textContent = "Loading planes…"; $("#status").hidden = false; paintCard(); paintLook();
+    $("#city").value = c.key; if (window.TBViewSwitch) TBViewSwitch(c.key); $("#status").textContent = "Loading planes…"; $("#status").hidden = false; paintCard(); paintLook();
     try {
       if (!AIRPORTS.length) json("airport-runways.json?v=1").then(j => { AIRPORTS = j.airports; layAirports(); names(); }).catch(() => {});
       poll(true);                                                                      // the planes need not wait for the streets

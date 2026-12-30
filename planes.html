@@ -26,7 +26,7 @@
 <script src="wake.js?v=1"></script>
 <script src="config.js?v=2"></script>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
-<link rel="stylesheet" href="plane-map.css?v=2">
+<link rel="stylesheet" href="plane-map.css?v=3">
 </head>
 <body>
 <div id="map" role="region" aria-label="Map of planes in flight"></div>
@@ -36,6 +36,7 @@
     <select id="city" aria-label="City"></select>
     <button type="button" id="fold" aria-expanded="false" aria-controls="groups">Airlines</button>
   </header>
+  <nav id="views" class="pl-views" aria-label="Other views of this city"></nav>
   <p class="pl-count"><b id="count"></b> <span id="countlbl">planes in the air</span> <time id="clock"></time></p>
   <p class="pl-feed" id="feed" role="status" hidden></p>
   <div class="pl-modes" role="group" aria-label="Time">
@@ -62,7 +63,8 @@
 </div>
 <p id="status" role="status">Loading planes…</p>
 <script src="plane-radar.js?v=1"></script>
-<script src="plane-map.js?v=3"></script>
+<script src="view-switch.js?v=1"></script>
+<script src="plane-map.js?v=4"></script>
 <script src="plane-show.js?v=2" defer></script>
 </body>
 </html>

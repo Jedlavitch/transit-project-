@@ -66,3 +66,9 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 .sh-bar{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:none;flex-wrap:wrap;justify-content:center;gap:10px;width:max-content;max-width:calc(100vw - 32px);padding:14px;border-radius:16px;background:#0d1522f5;font-size:16px}#show.bar .sh-bar{display:flex}
 .sh-bar button{min-height:52px;padding:0 20px;border:1px solid #3a4860;border-radius:10px;background:#1b2740}.sh-bar button[aria-pressed=true]{border-color:#79a9ff;color:#a9c6ff}
 @media(prefers-reduced-motion:reduce){#shCaption.in{animation:none}}
+
+/* The other views of this city: links, so they read as places and not as settings. */
+.tl-views{display:flex;margin:8px 0 12px;border-bottom:1px solid var(--line)}.tl-views:empty{display:none}
+.tl-views a{flex:1;display:flex;align-items:center;justify-content:center;min-height:40px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--muted);text-decoration:none}
+.tl-views a:hover{color:var(--ink)}.tl-views a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:#79a9ff}
+@media(max-width:760px){.tl-views{margin:4px 0 8px}.tl-views a{min-height:44px}.maplibregl-ctrl-top-right{top:209px}}
