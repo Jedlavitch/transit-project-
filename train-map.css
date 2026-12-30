@@ -26,6 +26,9 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 .tl-x{flex:none;width:32px;height:32px;margin:-6px -6px 0 0;border:0;background:none;color:var(--muted);font-size:22px;line-height:1}
 .tl-basis{margin:10px 0 0;font-size:13px;color:var(--timed)}.tl-basis.live{color:var(--live)}
 .tl-card ol{list-style:none;margin:10px 0 0;padding:0}.tl-card li{display:flex;align-items:center;gap:9px;padding:6px 0;border-top:1px solid var(--line)}.tl-card li span:not(.tl-badge){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tl-card li b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}
+.tl-card li small,#shCaption li small{flex:none;color:var(--muted);font-size:.86em;font-variant-numeric:tabular-nums}
+.tl-cars{display:flex;align-items:center;gap:9px;margin:7px 0 0;font-size:13px}.tl-cars i{display:flex;gap:2px}.tl-cars u{width:11px;height:8px;border-radius:2px;background:currentColor}
+#shCaption .tl-cars{gap:.7em;margin-top:.6em;font-size:1em;color:var(--ink)}#shCaption .tl-cars i{display:flex;width:auto;gap:.16em}#shCaption .tl-cars u{width:.95em;height:.62em;border-radius:.16em}
 .tl-more{margin:6px 0 0;font-size:13px;color:var(--muted)}
 .tl-follow{width:100%;min-height:40px;margin-top:12px;border:1px solid #79a9ff;border-radius:8px;background:transparent}.tl-follow[aria-pressed=true]{background:#79a9ff;color:#0b1424;font-weight:600}
 #status{position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);max-width:min(340px,calc(100vw - 40px));margin:0;padding:12px 18px;border-radius:10px;background:var(--panel);border:1px solid var(--line);text-align:center}

@@ -66,7 +66,7 @@
       text() {
         const r = S.sel; if (!r) return ""; const t = T.now(); let i = r.arr.findIndex((a, k) => a > t && !(r.midway && k === 0)); if (i < 0) i = r.arr.length - 1;
         const late = r.late ? Math.round(r.late / 60) : 0;
-        return '<div class="sh-head">' + T.badge(r.route) + "<h2>" + esc(r.pat.h) + '</h2><em class="' + (r.live ? "live" : "") + '">' + (late > 0 ? late + " min late" : r.live ? "Live" : "Timetable") + "</em></div>" + dots(r, i);
+        return '<div class="sh-head">' + T.badge(r.route) + "<h2>" + esc(r.pat.h) + '</h2><em class="' + (r.live ? "live" : "") + '">' + (late > 0 ? late + " min late" : r.live ? "Live" : "Timetable") + "</em></div>" + T.carLine(r) + dots(r, i);
       }
     },
     station: {
@@ -83,7 +83,7 @@
         const t = T.now(), next = [];
         S.runs.forEach(r => { if (r.sys.id !== this.sys.id || S.off.has(r.route.key)) return; const k = r.stops.indexOf(this.i); if (k < 0 || k === r.stops.length - 1 || r.midway && !k || r.dep[k] < t) return; next.push([r.arr[k], r]); });
         next.sort((a, b) => a[0] - b[0]);
-        return "<h2>" + esc(this.sys.stations[this.i][0]) + '</h2><ol class="sh-next">' + next.slice(0, 4).map(x => "<li>" + T.badge(x[1].route) + "<span>" + esc(x[1].pat.h) + "</span><b>" + T.wait(x[0] - t) + "</b></li>").join("") + "</ol>";
+        return "<h2>" + esc(this.sys.stations[this.i][0]) + '</h2><ol class="sh-next">' + next.slice(0, 4).map(x => "<li>" + T.badge(x[1].route) + "<span>" + esc(x[1].pat.h) + "</span><small>" + T.carShort(x[1]) + "</small><b>" + T.wait(x[0] - t) + "</b></li>").join("") + "</ol>";
       }
     },
     line: {

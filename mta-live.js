@@ -74,6 +74,10 @@
         v.status = Number(vv);
       } else if(vf === 7 && vwt === 2){         // stop_id (platform-level)
         v.stopId = gtfsrtStr(b, vv[0], vv[1]);
+      } else if(vf === 8 && vwt === 2){         // vehicle (VehicleDescriptor)
+        for(const [df, dwt, dv] of gtfsrtFields(b, vv[0], vv[1])){
+          if(df === 3 && dwt === 2) v.plate = gtfsrtStr(b, dv[0], dv[1]);
+        }
       }
     }
     return v;

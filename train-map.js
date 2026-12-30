@@ -46,7 +46,7 @@
   let worker = null, askId = 0; const asked = new Map();
   function decode(urls) {
     if (!worker) {
-      worker = new Worker("train-feed-worker.js?v=1");
+      worker = new Worker("train-feed-worker.js?v=2");
       worker.onmessage = e => { const p = asked.get(e.data.id); asked.delete(e.data.id); if (p) p.resolve(e.data); };
       worker.onerror = () => { asked.forEach(p => p.reject(new Error("feed worker failed"))); asked.clear(); worker = null; };
     }
@@ -63,9 +63,9 @@
   }
   async function fetchMbta(sys) {
     const j = await getJSON("https://api-v3.mbta.com/predictions?filter[route]=" + sys.routes.map(r => r.id).join(",") +
-      "&fields[prediction]=arrival_time,departure_time,schedule_relationship&include=vehicle&fields[vehicle]=latitude,longitude");
-    const by = new Map(), at = new Map(), gps = {};
-    (j.included || []).forEach(v => { if (v.type === "vehicle" && v.attributes.latitude) at.set(v.id, [v.attributes.longitude, v.attributes.latitude]); });
+      "&fields[prediction]=arrival_time,departure_time,schedule_relationship&include=vehicle&fields[vehicle]=latitude,longitude,carriages");
+    const by = new Map(), at = new Map(), long = new Map(), gps = {}, cars = {};
+    (j.included || []).forEach(v => { if (v.type === "vehicle" && (v.attributes.carriages || []).length) long.set(v.id, v.attributes.carriages.length); if (v.type === "vehicle" && v.attributes.latitude) at.set(v.id, [v.attributes.longitude, v.attributes.latitude]); });
     (j.data || []).forEach(p => {
       const a = p.attributes, rel = p.relationships, when = a.arrival_time || a.departure_time;
       if (!when || /CANCELLED|SKIPPED/.test(a.schedule_relationship || "") || !rel.trip.data || !rel.stop.data) return;
@@ -73,20 +73,67 @@
       if (!by.has(id)) by.set(id, { trip: id, route: rel.route.data.id, stops: [] });
       by.get(id).stops.push([rel.stop.data.id, Date.parse(when) / 1000]);
       const v = rel.vehicle && rel.vehicle.data && at.get(rel.vehicle.data.id); if (v) gps[id] = v;
+      const n = rel.vehicle && rel.vehicle.data && long.get(rel.vehicle.data.id); if (n) cars[id] = n;
     });
     by.forEach(t => t.stops.sort((a, b) => a[1] - b[1]));
-    return { trips: [...by.values()], gps };
+    return { trips: [...by.values()], gps, cars };
   }
   async function fetchCta() {
     if (!cfg.chicagoLiveUrl) throw new Error("no worker");
     return { at: Date.now() / 1000, trains: (await getJSON(cfg.chicagoLiveUrl + "/trains")).trains || [] };
+  }
+  // "2410,2558,2519,2510,915": the numbers on the cars. 901 to 915 are locomotives, not somewhere to sit.
+  const septaCars = c => String(c || "").split(",").map(Number).filter(n => n > 0 && !(n >= 901 && n <= 915)).length;
+
+  /* ---------- how many cars ------------------------------------------------
+     Only where somebody says so. WMATA, MBTA and SEPTA describe each train.
+     BART gives lengths on its departure boards, so a train takes the length its
+     next station is showing for it. New York's feeds say nothing, so lines that
+     only ever run one length are labelled "usually", and the rest get no number. */
+  const CARS_FROM = { bart: fetchBart };
+  async function fetchBart() {
+    const j = await getJSON("https://api.bart.gov/api/etd.aspx?cmd=etd&orig=ALL&key=MW9S-E7SL-26DU-VV8V&json=y"), by = new Map(), t = Date.now() / 1000;      // BART's published open key
+    j.root.station.forEach(s => (s.etd || []).forEach(e => e.estimate.forEach(x => {
+      const n = +x.length, k = bartName(s.name) + "|" + x.color + "|" + x.direction[0]; if (!(n > 0) || x.cancelflag === "1") return;
+      if (!by.has(k)) by.set(k, []); by.get(k).push([t + (parseInt(x.minutes, 10) || 0) * 60, n]);
+    })));
+    return by;
+  }
+  const bartName = s => plain(s).replace("international", "intl").replace("street", "st");
+  function bartCars(run, t) {
+    const [color, way] = String(run.route.ref).toUpperCase().split("-"); let i = run.arr.findIndex(a => a > t);
+    for (let n = 0; i >= 0 && i < run.stops.length && n < 3; i++, n++) {
+      const all = run.sys.board.get(bartName(run.sys.stations[run.stops[i]][0]) + "|" + color + "|" + way); if (!all) continue;
+      const best = all.reduce((a, b) => Math.abs(b[0] - run.arr[i]) < Math.abs(a[0] - run.arr[i]) ? b : a);
+      if (Math.abs(best[0] - run.arr[i]) < 420 || all.every(x => x[1] === best[1])) return best[1];
+    }
+    return 0;
+  }
+  const TEN = "1 2 3 4 5 6 6X", USUAL = { mta: { "7": 11, "7X": 11, G: 5, GS: 6, FS: 2 }, path: { "862": 9 },
+    caltrain: { "Local Weekday": 7, "Local Weekend": 7, Limited: 7, Express: 7 } };           // the electric trains; South County still runs diesels
+  TEN.split(" ").forEach(k => { USUAL.mta[k] = 10; });
+  "A B C D E F FX J Z L M N Q R W".split(" ").forEach(k => { USUAL.mta[k] = "8 or 10"; });
+  /* { n, exact } for a known or fixed length, { say } for a range, null for no idea. */
+  function carsOf(run) {
+    const wall = Date.now(); if (run.carsAt && wall - run.carsAt < 4000 && run.carsLapse === S.lapse) return run.cars;
+    const sys = run.sys, said = sys.late && run.num ? sys.late.get(run.num) : null;
+    const n = S.lapse ? 0 : said && said.cars || sys.cars && sys.cars[run.key.slice(sys.id.length + 1)] || (sys.board && wall - sys.boardAt < STALE_MS * 2 ? bartCars(run, wall / 1000) : 0);
+    const fixed = USUAL[sys.id] || {}, u = fixed[run.route.id] || fixed[run.route.ref];
+    run.carsAt = wall; run.carsLapse = S.lapse;
+    return run.cars = n ? { n, exact: true } : typeof u === "number" ? { n: u } : u ? { say: u } : null;
+  }
+  const carWord = n => n + (n === 1 ? " car" : " cars");
+  const carShort = r => { const c = carsOf(r); return !c || !c.n ? "" : (c.exact ? "" : "~") + carWord(c.n); };
+  function carLine(r) {
+    const c = carsOf(r); if (!c) return "";
+    return '<p class="tl-cars">' + (c.n ? '<i style="color:' + r.route.fill + '" aria-hidden="true">' + "<u></u>".repeat(c.n) + "</i>" : "") + (c.exact ? carWord(c.n) : "Usually " + (c.n ? carWord(c.n) : c.say + " cars")) + "</p>";
   }
   async function fetchSepta() {
     if (!cfg.septaUrl) throw new Error("no worker");
     const j = await getJSON(cfg.septaUrl + "/trainview"), late = new Map();
     if (!Array.isArray(j)) throw new Error("not a train list");
     // 999 is SEPTA's code for a train that is not running or not being tracked.
-    j.forEach(t => { const n = Number(t.late); if (n >= -5 && n <= 90) late.set(String(t.trainno), { sec: n * 60, lon: +t.lon, lat: +t.lat }); });
+    j.forEach(t => { const n = Number(t.late); if (n >= -5 && n <= 90) late.set(String(t.trainno), { sec: n * 60, lon: +t.lon, lat: +t.lat, cars: septaCars(t.consist) }); });
     return { late };
   }
 
@@ -350,6 +397,10 @@
 
   async function poll(token) {
     if (document.hidden || S.lapse) return;
+    S.systems.forEach(sys => {
+      const ask = CARS_FROM[sys.id]; if (!ask || Date.now() - (sys.boardAsked || 0) < 55000) return; sys.boardAsked = Date.now();
+      ask().then(b => { sys.board = b; sys.boardAt = Date.now(); }, () => {});               // no lengths is not worth a message
+    });
     await Promise.all(S.systems.filter(s => SOURCES[s.live]).map(async sys => {
       const src = SOURCES[sys.live];
       try {
@@ -359,7 +410,7 @@
         if (token !== S.token) return;
         if (src.lateness) { sys.late = got.late; schedule(sys, now()); }
         else if (src.positions) fromPositions(sys, got);
-        else fromPredictions(sys, got.trips, got.gps || {});
+        else { sys.cars = got.cars || {}; fromPredictions(sys, got.trips, got.gps || {}); }
         sys.liveAt = Date.now(); sys.fault = "";
       } catch (e) { sys.fault = String(e.message || e); }
     }));
@@ -484,9 +535,9 @@
   }
 
   const TOP = { metro: 31, rail: 50, tram: 22 };         // metres a second: 70, 110 and 50 mph
-  const LENGTH = { metro: 150, rail: 190, tram: 45 };
+  const LENGTH = { metro: 150, rail: 190, tram: 45 }, CAR = { metro: 20, rail: 26, tram: 23 };      // metres
   function draw(wall) {
-    if (!map || !S.data) return;
+    if (!map || !S.data || !canvas) return;
     if (map.lite) map.tick(wall);
     const t = now(), dt = Math.max(0, Math.min(600, t - lastT)); lastT = t; lastDraw = wall;
     const w = map.getContainer().clientWidth, h = map.getContainer().clientHeight, k = canvas.width / w, z = map.getZoom();
@@ -513,13 +564,15 @@
       count++; S.counts[r.route.key] = (S.counts[r.route.key] || 0) + 1;
       const head = pointAt(r.track, r.shown);
       if (head[0] < W || head[0] > E || head[1] < So || head[1] > N) continue;
-      const len = Math.max(LENGTH[r.route.mode] || 120, mpp * S.big * (z < 11 ? 5 : 9 + (z - 11) * 2));
+      const c = z >= 12 ? carsOf(r) : null, n = c ? c.n || 9 : 0;             // "8 or 10" is drawn nine long, without divisions
+      // To scale once there is room, and never so short that its cars cannot be counted.
+      const len = Math.max(n ? n * CAR[r.route.mode] : LENGTH[r.route.mode] || 120, mpp * S.big * (z < 11 ? 5 : 9 + (z - 11) * 2), n && z >= 12.5 ? n * mpp * Math.min(7, 4 + (z - 12.5) * 2) : 0);
       let from = r.shown - len, to = r.shown; if (from < 0) { from = 0; to = Math.min(r.track.len, len); }
       const pts = [pointAt(r.track, from)];
       for (let i = segment(r.track, from) + 1; i < r.track.cum.length && r.track.cum[i] < to; i++) pts.push(r.track.pts[i]);
       pts.push(pointAt(r.track, to));
       const px = pts.map(p => map.project(p));
-      drawn.push({ r, px, dim: S.focus && r.route.key !== S.focus });
+      drawn.push({ r, px, n: z >= 12.5 && c && c.n || 0, dim: S.focus && r.route.key !== S.focus });
     }
     S.count = count;
     // The chosen train goes on top: trains on parallel tracks overlap, and its ring must circle its own bullet.
@@ -531,18 +584,41 @@
     ctx.strokeStyle = "rgba(9,14,22,.9)"; ctx.lineWidth = thick + 3.4; seen.forEach(d => { path(d.px); ctx.stroke(); });
     if (z >= 11) { ctx.strokeStyle = "#f4f7ff"; ctx.lineWidth = thick + 1.6; seen.forEach(d => { path(d.px); ctx.stroke(); }); }
     ctx.lineWidth = thick; seen.forEach(d => { ctx.strokeStyle = d.r.route.fill; path(d.px); ctx.stroke(); });
+    ctx.lineCap = "butt"; ctx.strokeStyle = "rgba(9,14,22,.92)"; seen.forEach(d => { if (d.n > 1) couplings(d, thick); }); ctx.lineCap = "round";
     if (z >= 13) {                                                                          // line bullet riding on the train
       const R = Math.min(11, 7 + (z - 13) * 1.6) * S.big; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       seen.forEach(d => {
-        const name = bullet(d.r.route), m = d.px[d.px.length - 1]; if (!name) return;
-        ctx.font = "700 " + (name.length > 1 ? R * 1.02 : R * 1.3) + "px system-ui, sans-serif";
-        const half = Math.max(R, ctx.measureText(name).width / 2 + 4);
-        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(m.x - half, m.y - R, half * 2, R * 2, R) : ctx.arc(m.x, m.y, R, 0, 7);
-        ctx.fillStyle = d.r.route.fill; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = "#f4f7ff"; ctx.stroke();
-        ctx.fillStyle = d.r.route.ink; ctx.fillText(name, m.x, m.y + .5);
+        const name = bullet(d.r.route), m = d.px[d.px.length - 1];
+        if (name) {
+          ctx.font = "700 " + (name.length > 1 ? R * 1.02 : R * 1.3) + "px system-ui, sans-serif";
+          const half = Math.max(R, ctx.measureText(name).width / 2 + 4);
+          ctx.beginPath(); ctx.roundRect ? ctx.roundRect(m.x - half, m.y - R, half * 2, R * 2, R) : ctx.arc(m.x, m.y, R, 0, 7);
+          ctx.fillStyle = d.r.route.fill; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = "#f4f7ff"; ctx.stroke();
+          ctx.fillStyle = d.r.route.ink; ctx.fillText(name, m.x, m.y + .5);
+        }
+        const say = z >= 13.6 && carShort(d.r); if (!say) return;
+        // Ahead of the train rather than over its own cars, and outside the ring if it is the chosen one.
+        const px = Math.round(8 + S.big * 4), out = (d.r === S.sel ? thick + 13 : name ? R : thick / 2 + 2) + px * .75, y = m.y + (d.px[0].y > m.y + 2 ? -out : out);
+        ctx.font = "600 " + px + "px system-ui, sans-serif"; ctx.lineWidth = 3.5; ctx.strokeStyle = "rgba(9,14,22,.9)";
+        ctx.strokeText(say, m.x, y); ctx.fillStyle = "#f4f7ff"; ctx.fillText(say, m.x, y);
       });
     } else if (z >= 10.5) { ctx.fillStyle = "#fff"; seen.forEach(d => { const m = d.px[d.px.length - 1]; ctx.beginPath(); ctx.arc(m.x, m.y, thick * .3, 0, 7); ctx.fill(); }); }
     if (S.sel) { const d = drawn.find(x => x.r === S.sel); if (d) { const m = d.px[d.px.length - 1]; ctx.beginPath(); ctx.arc(m.x, m.y, thick + 11, 0, 7); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); } }
+  }
+  /* The gaps between cars: n-1 marks across the train, evenly spaced over what is drawn, round ends included. */
+  function couplings(d, thick) {
+    const px = d.px; let total = 0; for (let i = 1; i < px.length; i++) total += Math.hypot(px[i].x - px[i - 1].x, px[i].y - px[i - 1].y);
+    const step = (total + thick) / d.n; if (step < 3) return; ctx.lineWidth = Math.min(1.8, Math.max(.9, step * .16));
+    let i = 1, gone = 0, seg = Math.hypot(px[1].x - px[0].x, px[1].y - px[0].y);
+    ctx.beginPath();
+    for (let k = 1; k < d.n; k++) {
+      const at = Math.max(0, Math.min(total, k * step - thick / 2));
+      while (gone + seg < at && i < px.length - 1) { gone += seg; i++; seg = Math.hypot(px[i].x - px[i - 1].x, px[i].y - px[i - 1].y); }
+      if (!seg) continue;
+      const ux = (px[i].x - px[i - 1].x) / seg, uy = (px[i].y - px[i - 1].y) / seg, x = px[i - 1].x + ux * (at - gone), y = px[i - 1].y + uy * (at - gone), h = thick / 2;
+      ctx.moveTo(x - uy * h, y + ux * h); ctx.lineTo(x + uy * h, y - ux * h);
+    }
+    ctx.stroke();
   }
   const bullet = r => { const l = label(r); return l.length <= 4 ? l : ""; };
   function frame(wall) {
@@ -622,7 +698,7 @@
       const r = S.sel, n = r.stops.length; let i = r.arr.findIndex((a, k) => a > t && !(r.midway && k === 0)); if (i < 0) i = n - 1;
       const mins = r.late == null ? null : Math.round(r.late / 60);
       html = '<div class="tl-card-top">' + badge(r.route) + "<div><h2>" + esc(r.pat.h) + "</h2><p>" + esc(r.route.name === label(r.route) ? r.sys.name : r.route.name) + (r.num ? " · train " + esc(r.num) : "") + '</p></div><button type="button" class="tl-x" aria-label="Close">×</button></div>' +
-        '<p class="tl-basis ' + (r.live ? "live" : "timed") + '">' + (mins != null ? (mins > 0 ? mins + " min late" : mins < 0 ? -mins + " min early" : "On time") : r.live ? "Live from " + esc(r.sys.name) : "Running to timetable") + "</p>" +
+        '<p class="tl-basis ' + (r.live ? "live" : "timed") + '">' + (mins != null ? (mins > 0 ? mins + " min late" : mins < 0 ? -mins + " min early" : "On time") : r.live ? "Live from " + esc(r.sys.name) : "Running to timetable") + "</p>" + carLine(r) +
         "<ol>" + r.stops.slice(i, i + 5).map((s, k) => "<li><span>" + esc(r.sys.stations[s][0]) + "</span><b>" + (k ? clock(r.arr[i + k]) : wait(r.arr[i] - t)) + "</b></li>").join("") + "</ol>" + (n - i > 5 ? '<p class="tl-more">' + (n - i - 5) + " more stops to " + esc(r.sys.stations[r.stops[n - 1]][0]) + "</p>" : "") +
         '<button type="button" class="tl-follow" aria-pressed="' + S.follow + '">' + (S.follow ? "Following" : "Follow this train") + "</button>";
     } else if (S.station) {
@@ -630,7 +706,7 @@
       S.runs.forEach(r => { if (r.sys.id !== st.sys) return; const k = r.stops.indexOf(st.i); if (k < 0 || (r.midway && k === 0) || k === r.stops.length - 1 || r.dep[k] < t) return; next.push([r.arr[k], r]); });
       next.sort((a, b) => a[0] - b[0]);
       html = '<div class="tl-card-top"><div><h2>' + esc(st.name) + "</h2><p>Next trains</p></div>" + '<button type="button" class="tl-x" aria-label="Close">×</button></div>' +
-        (next.length ? "<ol>" + next.slice(0, 8).map(([at, r]) => "<li>" + badge(r.route) + "<span>" + esc(r.pat.h) + "</span><b>" + wait(at - t) + "</b></li>").join("") + "</ol>" : '<p class="tl-more">No trains due in the next half hour.</p>');
+        (next.length ? "<ol>" + next.slice(0, 8).map(([at, r]) => "<li>" + badge(r.route) + "<span>" + esc(r.pat.h) + "</span><small>" + carShort(r) + "</small><b>" + wait(at - t) + "</b></li>").join("") + "</ol>" : '<p class="tl-more">No trains due in the next half hour.</p>');
     }
     card.hidden = !html;
     if (html !== cardHTML) { card.innerHTML = html; cardHTML = html; }
@@ -724,6 +800,6 @@
   if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) document.documentElement.classList.add("no-fs");
   S.slow = store.get("tb.trains.slow") === "1";
   /* What train-show.js drives, and handy from the console. */
-  window.TBTrains = { state: S, CITIES, now, target, setLapse, open, refresh, draw, applyFilter, fullscreen, inFull: () => !!fsEl(), serviceDay, clock, wait, badge, label, esc, zoomFor, store, isLive, map: () => map, stations: () => stationsAt, pointAt, startOf, endOf, paintLook };
+  window.TBTrains = { state: S, carsOf, carShort, carLine, CITIES, now, target, setLapse, open, refresh, draw, applyFilter, fullscreen, inFull: () => !!fsEl(), serviceDay, clock, wait, badge, label, esc, zoomFor, store, isLive, map: () => map, stations: () => stationsAt, pointAt, startOf, endOf, paintLook };
   start();
 })();
