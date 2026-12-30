@@ -26,7 +26,7 @@
 <script src="wake.js?v=1"></script>
 <script src="config.js?v=2"></script>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
-<link rel="stylesheet" href="plane-map.css?v=1">
+<link rel="stylesheet" href="plane-map.css?v=2">
 </head>
 <body>
 <div id="map" role="region" aria-label="Map of planes in flight"></div>
@@ -48,17 +48,21 @@
   <div id="groups"></div>
   <div class="pl-sys pl-look"><b>Map</b></div>
   <div class="pl-modes pl-look2" role="group" aria-label="Map style"><button type="button" data-look="streets" aria-pressed="true">Streets</button><button type="button" data-look="radar" aria-pressed="false">Radar</button></div>
+  <button type="button" id="rainbtn" class="pl-look" aria-pressed="true">Rain on the map</button>
   <p class="pl-note">The feed updates about every 30 seconds. Between updates, planes are flown along their last heading and speed.</p>
 </aside>
 <aside class="pl-card" id="card" aria-label="Selected plane or airport" hidden></aside>
 <div id="show" hidden>
   <div class="sh-top"><span id="shCity"></span><time id="shClock"></time></div>
+  <ol id="shFeed" aria-label="Just happened"></ol>
   <div id="shCaption"></div>
-  <div class="sh-bar"><button type="button" id="shPause">Pause</button><button type="button" id="shNext">Next</button><button type="button" id="shTour" aria-pressed="false">This city only</button><button type="button" data-full>Full screen</button><button type="button" id="shExit">Exit</button></div>
+  <figure id="shPhoto" hidden></figure>
+  <p id="shNote" role="status"></p>
+  <div class="sh-bar"><button type="button" id="shPause">Pause</button><button type="button" id="shNext">Next</button><button type="button" id="shTour" aria-pressed="false">This city only</button><button type="button" id="shSize">Text: Large</button><button type="button" data-full>Full screen</button><button type="button" id="shExit">Exit</button></div>
 </div>
 <p id="status" role="status">Loading planes…</p>
 <script src="plane-radar.js?v=1"></script>
-<script src="plane-map.js?v=2"></script>
-<script src="plane-show.js?v=1" defer></script>
+<script src="plane-map.js?v=3"></script>
+<script src="plane-show.js?v=2" defer></script>
 </body>
 </html>

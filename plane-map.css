@@ -74,3 +74,29 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 .sh-facts{display:flex;flex-wrap:wrap;gap:0 1.6em}#shCaption .sh-facts li{font-size:1.35em}
 #shCaption{bottom:calc(2.4em + env(safe-area-inset-bottom))}
 @media(max-width:760px){.maplibregl-ctrl-bottom-right{bottom:18px}.pl-panel{max-height:70vh}.pl-card{bottom:26px;max-height:46vh;overflow:auto}}
+
+#rainbtn{width:100%;min-height:36px;margin-top:9px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted)}#rainbtn[aria-pressed=true]{border-color:#79a9ff;color:var(--ink)}
+
+/* Ambient mode again, larger: a line of type is about a thirtieth of the screen's
+   height, which is what reads from a sofa. --z is the size chosen in the bar. */
+#show{--z:1;--u:calc(clamp(14px,3.1vmin,90px)*var(--z))}
+.sh-top{top:calc(1.1em + env(safe-area-inset-top));left:1.3em;right:1.3em}#shCity{font-size:1.5em}#shClock{font-size:2.5em}
+#shCaption{left:1.3em;bottom:calc(1.5em + env(safe-area-inset-bottom));width:24em;max-width:min(58vw,calc(100vw - 2.6em));padding:.9em 1.15em}
+#shCaption h2{font-size:1.65em;margin-top:.15em}#shCaption .sh-head h2{margin-top:0}#shCaption .sh-num{font-size:2.7em;line-height:1.05;font-variant-numeric:tabular-nums}
+#shCaption p{color:#c0cde2}#shCaption .sh-head+p{margin-top:.6em}#shCaption .sh-num+.sh-head{margin-top:.5em}.sh-head em{color:#c0cde2;overflow:hidden;text-overflow:ellipsis}#shCaption .sh-num+.sh-head em{flex:1;min-width:0;color:var(--ink)}
+#shCaption li{font-size:1.05em}#shCaption .sh-facts li{font-size:1.3em}
+.sh-prog{height:.45em;margin:.7em 0 .2em;border-radius:1em;background:linear-gradient(90deg,var(--c) var(--f),#2a3850 var(--f))}
+#show.side #shCaption{bottom:auto;top:calc(4.6em + env(safe-area-inset-top))}
+#shFeed{position:absolute;right:1.3em;top:calc(4.6em + env(safe-area-inset-top));width:17em;max-width:42vw;margin:0;padding:0;list-style:none;font-size:.86em}
+#shFeed li{position:relative;display:grid;grid-template-columns:1fr auto;gap:0 .6em;margin-bottom:.45em;padding:.5em .8em .55em 1.1em;border-radius:.6em;background:#0d1522e0}
+#shFeed li::before{content:"";position:absolute;left:.4em;top:.6em;bottom:.6em;width:.25em;border-radius:1em;background:var(--c)}
+#shFeed b{font-weight:650}#shFeed time{grid-area:1/2}#shFeed span{grid-row:2;grid-column:1/-1;color:#c0cde2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#shFeed time{color:var(--muted);font-variant-numeric:tabular-nums}
+#shFeed li.new{background:#1b2a45}
+#shPhoto{position:absolute;right:1.3em;bottom:calc(2em + env(safe-area-inset-bottom));width:15em;max-width:36vw;margin:0;border-radius:.7em;overflow:hidden;background:#0d1522eb;animation:shIn .6s ease-out}
+#shPhoto img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover}#shPhoto a{display:block;padding:.45em .8em;font-size:max(11px,.52em);color:var(--muted);text-decoration:none}
+#shNote{position:absolute;left:50%;top:1.2em;transform:translateX(-50%);margin:0;padding:.35em .9em;border-radius:1em;background:#3a2c10;color:var(--old);font-size:.8em;white-space:nowrap}#shNote:empty{display:none}
+@media(orientation:portrait){#shPhoto{display:none}#shCaption{max-width:calc(100vw - 2.6em)}#shFeed{max-width:64vw}#shNote{top:auto;bottom:.3em}}
+@media(prefers-reduced-motion:reduce){#shPhoto{animation:none}}
+#shCaption{background:#0d1522f2}
+#shCaption p span{white-space:nowrap}
+@media(orientation:portrait){#show.side #shFeed{display:none}}

@@ -34,7 +34,7 @@
   ].map(c => ({ key: c[0], name: c[1], lon: c[2], lat: c[3], zoom: c[4], tz: c[5] }));
   const ALIAS = { nj: "newjersey", philly: "philadelphia", sf: "sanfrancisco", la: "losangeles" };     // night.html's names
 
-  const RADIUS_NM = 60, POLL_MS = 10000, COAST_MS = 45000, TRAIL_MS = 240000, HISTORY_MS = 2 * 3600e3, REPLAY_MIN = 180000;
+  const RADIUS_NM = 60, WIDE_NM = 120, POLL_MS = 6000, COAST_MS = 45000, PAUSE_MS = 240000, TRAIL_MS = 240000, HISTORY_MS = 2 * 3600e3, REPLAY_MIN = 180000;
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const store = { get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
@@ -98,13 +98,15 @@
     prop: new Path2D("M0-9.4c1.1 0 1.6 1 1.6 2.6v2H12v3H1.6L1 5.4h3.6v2.1h-9.2V5.4H-1l-.6-7.2H-12v-3h10.4v-2C-1.6-8.400-1.1-9.4 0-9.4z"),
     heli: new Path2D("M0-7.5c2.100 0 3.200 2.100 3.200 4.700S1.700 2.900.8 3.400V9h2v1.600h-5.600V9h2V3.400C-1.700 2.900-3.200-.2-3.200-2.800S-2.100-7.500 0-7.500z")
   };
+  const SIDE = new Path2D("M-13-1-12-6.500-9.500-6.500-6.500-1.800 8-1.800C11-1.800 13-.4 13 .4 13 1.600 11 2 8 2L-9 2C-11 2-13 .6-13-1zM-2 .8 3.500.8-3 5-5.500 5z");      // from the side, flying right
   const SCALE = { jet: 1, heavy: 1.32, prop: .74, heli: .9 };
   const shapeOf = a => a.category === "A7" ? "heli" : a.category === "A5" || a.category === "A4" ? "heavy" : a.category === "A1" && !(a.gs > 260) ? "prop" : "jet";
 
   let AIRPORTS = [];
 
   /* ---------- flying ------------------------------------------------------- */
-  const S = { city: null, planes: new Map(), off: new Set((store.get("tb.planes.off") || "").split("\n").filter(Boolean)), sel: null, airport: null, follow: false, focus: "", big: 1,
+  const S = { city: null, planes: new Map(), off: new Set((store.get("tb.planes.off") || "").split("\n").filter(Boolean)), sel: null, spot: null, airport: null, follow: false, focus: "", big: 1, text: 0, side: 0, sideOn: false, journey: null,
+              events: [], rings: [], wide: false, newsAt: 0,
               replay: false, simAt: 0, simWall: 0, rate: 30, token: 0, okAt: 0, fault: "", count: null, counts: {}, startedAt: 0, slow: store.get("tb.planes.slow") === "1" };
   const now = () => S.replay ? Math.min(S.simAt + (performance.now() - S.simWall) * S.rate, Date.now()) : Date.now();
 
@@ -119,8 +121,14 @@
     return { lat: f.lat + d * Math.cos(half * RAD) / 60, lon: f.lon + d * Math.sin(half * RAD) / 60 / Math.cos(f.lat * RAD), trk: f.trk + bent };
   }
   const gapNm = (a, b) => Math.hypot((a.lat - b.lat) * 60, (a.lon - b.lon) * 60 * Math.cos(a.lat * RAD));
+  /* The proxy answers with its last good list when its source is down, so a pause
+     looks like every plane standing still. One plane going quiet has probably
+     landed or left and is let go; all of them at once is the feed, and they are
+     flown on for up to four minutes, with the screen saying so. */
+  const paused = () => !!S.newsAt && Date.now() - S.newsAt > 60000;
+  const patience = p => 30000 + COAST_MS + (paused() && !(p.fix.vr < -250 && p.fix.alt < 6000) ? PAUSE_MS : 0);
   function predict(p, t) {
-    const age = t - p.fix.at, q = ahead(p.fix, Math.min(age, p.fix.ground ? 8000 : 30000 + COAST_MS));
+    const age = t - p.fix.at, q = ahead(p.fix, Math.min(age, p.fix.ground ? 8000 : patience(p)));
     q.alt = p.fix.ground ? 0 : Math.max(p.fix.floor || 0, p.fix.alt + clamp(p.fix.vr, -4000, 4000) * Math.min(age, 30000) / 60000);
     if (p.err) {
       const k = (t - p.err.at) / p.err.ms;
@@ -166,7 +174,7 @@
       absorb(j.ac, (j.ageSec || 0) * 1000); S.okAt = Date.now(); S.fault = ""; credit(j.source); fails = 0; waitUntil = 0;
     } catch (e) {
       if (token !== S.token) return;
-      S.fault = String(e.message || e); fails++; waitUntil = Date.now() + Math.min(120000, 10000 * Math.pow(2, fails));
+      S.fault = String(e.message || e); fails++; waitUntil = Date.now() + Math.min(30000, 10000 * Math.pow(2, fails));
     } finally { clearTimeout(timer); asking = false; if (token !== S.token) setTimeout(() => poll(true), 1200); else { if (S.okAt) $("#status").hidden = true; paintPanel(); } }
   }
   /* config.js credits the source it was set up with. The answer itself says who
@@ -189,24 +197,48 @@
       const q = ahead(p.fix, t - p.fix.at), r = a.track * RAD, dn = (q.lat - a.lat) * 60, de = (q.lon - a.lon) * 60 * Math.cos(a.lat * RAD);
       lags.push((dn * Math.cos(r) + de * Math.sin(r)) / (a.gs / 3600) - (a.seen_pos || 0));
     });
-    if (lags.length >= 5) { lags.sort((x, y) => x - y); age += clamp(lags[lags.length >> 1], 0, 30) * 1000; }
+    if (lags.length >= 5) { lags.sort((x, y) => x - y); age = Math.max(age, clamp(lags[lags.length >> 1], 0, 30) * 1000); }        // a stale answer states its own age: do not count it twice
+    if (fresh.length) S.newsAt = t;
+    const first = !S.okAt;
     fresh.forEach(a => {
       const cs = (a.flight || "").trim().toUpperCase(), ground = a.alt_baro === "ground", trk = typeof a.track === "number" ? a.track : typeof a.true_heading === "number" ? a.true_heading : 0;
       const f = { lat: a.lat, lon: a.lon, gs: +a.gs || 0, trk, alt: typeof a.alt_baro === "number" ? a.alt_baro : typeof a.alt_geom === "number" ? a.alt_geom : 0, vr: +a.baro_rate || +a.geom_rate || 0, ground, at: t - age - Math.min(60, a.seen_pos || 0) * 1000 };
       let p = S.planes.get(a.hex);
       if (!p) { p = { hex: a.hex, trail: [], hist: [], hdg: trk, born: t, listed: t, seed: parseInt(a.hex.replace(/\W/g, ""), 16) % 1000 }; S.planes.set(a.hex, p); }
       p.cs = cs || a.r || a.hex.toUpperCase(); p.reg = a.r || ""; p.type = a.t || ""; p.desc = tidyType(a.desc || a.t || ""); p.own = a.ownOp || "";
-      p.shape = shapeOf(a); p.team = teamOf(a, cs); takeFix(p, f, t); tookOff(p);
+      p.shape = shapeOf(a); p.team = teamOf(a, cs); const old = p.fix; takeFix(p, f, t); tookOff(p, old, first);
     });
+    if (fresh.length) reach(list);
     if (!S.replay) step(performance.now());                                    // place them before counting them, or the first count reads 0
     refresh();
   }
+  /* Overnight a city can be down to two or three planes. Then look twice as far
+     out, and show it zoomed out to match, instead of an empty map. */
+  function reach(list) {
+    const near = list.filter(a => a.alt_baro !== "ground" && nmLL(a, S.city) < RADIUS_NM).length, was = S.wide;
+    S.wide = near < (S.wide ? 18 : 12); if (S.wide === was) return;
+    radius = S.wide ? WIDE_NM : RADIUS_NM; if (S.wide) setTimeout(() => poll(true), 1500); if (S.onReach) S.onReach();
+  }
+  const airportBy = (f, d) => { const a = AIRPORTS.map(x => [nmLL(f, x), x]).sort((x, y) => x[0] - y[0])[0]; return a && a[0] < d ? a[1] : null; };
+  /* Something happened: kept for the list in ambient mode, and rung on the map. */
+  function say(kind, p, ap) {
+    if (!ap || p["said" + kind] || S.events.some(e => e.kind === kind && e.p.hex === p.hex && Date.now() - e.t < 900000)) return; p["said" + kind] = true;
+    S.events.unshift({ t: Date.now(), kind, p, ap }); S.events.length = Math.min(S.events.length, 40);
+    S.tally = S.tally || { on: 0, off: 0 }; S.tally[kind]++; S.rings.push({ at: Date.now(), kind, lat: ap.lat, lon: ap.lon, color: p.team.fill });
+  }
+  /* Where the other end of an event is, once the route is known and agrees with it. */
+  function eventCity(e) {
+    if (e.city) return e.city; const r = routes.get(e.p.cs); if (!r || !r.o) return "";
+    const here = x => nmLL(x, e.ap) < 15, far = here(r.o) && !here(r.d) ? r.d : here(r.d) && !here(r.o) ? r.o : null;
+    return far ? (e.city = far.city) : "";
+  }
   /* Seen low and climbing beside a runway: that is where it came from, however
      near it passes to the next airport afterwards. */
-  function tookOff(p) {
-    const f = p.fix; if (!f.ground && f.vr < 400) return;
-    const a = AIRPORTS.map(x => [nmLL(f, x), x]).sort((x, y) => x[0] - y[0])[0];
-    if (a && a[0] < 5 && (f.ground || f.alt - a[1].elev < 3500)) p.from = a[1];
+  function tookOff(p, old, first) {
+    const f = p.fix, a = airportBy(f, 5), low = a && (f.ground || f.alt - a.elev < 3500); if (!low) { if (!f.ground) p.high = true; return; }
+    if (f.ground) { p.from = a; p.high = false; if (old && !old.ground && old.gs > 60) say("on", p, a); p.saidoff = false; return; }
+    if (f.vr < 400) return;
+    p.from = a; if (!first && !p.high && p.shape !== "heli") { p.saidon = false; say("off", p, a); }
   }
   const tidyType = s => s.replace(/\b(BOEING|AIRBUS|EMBRAER|BOMBARDIER|CESSNA|PIPER|BEECH|GULFSTREAM|DASSAULT|PILATUS|CIRRUS|BELL|SIKORSKY|EUROCOPTER|ROBINSON|AGUSTA|LEONARDO|LEARJET|HONDA|DIAMOND|MOONEY)\b/g, w => w[0] + w.slice(1).toLowerCase()).replace(/\s*\((?:long|short) wing\)/i, "");
   function sample() {                                                       // history for the replay
@@ -220,7 +252,15 @@
   }
 
   /* ---------- routes (adsbdb), only for a plane somebody is looking at ------- */
-  const routes = new Map();
+  const routes = new Map(); let routesRest = 0;
+  try { const k = JSON.parse(store.get("tb.planes.routes") || "{}"); Object.keys(k).forEach(c => { if (Date.now() - k[c].t < 86400000) routes.set(c, k[c]); }); } catch (_) {}
+  const keepRoutes = () => { const o = {}; [...routes].filter(x => x[1].o).slice(-250).forEach(x => { o[x[0]] = x[1]; }); store.set("tb.planes.routes", JSON.stringify(o)); };
+  function nextRoute() {
+    if (!S.text || document.hidden || Date.now() < routesRest) return;
+    const want = p => p && p.shown && !p.fix.ground && !routes.has(p.cs) && /^[A-Z]{3}\d/.test(p.cs);
+    askRoute([S.sel, ...S.events.slice(0, 5).map(e => e.p)].find(want) || drawn.map(x => x.p).find(want) || [...S.planes.values()].find(want));
+  }
+  const routeNow = p => { const t = Date.now(); if (!p.rt || t - p.rt.t > 4000) p.rt = { t, r: routeOf(p) }; return p.rt.r; };
   const nmLL = (a, b) => { const s = Math.sin((b.lat - a.lat) * RAD / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin((b.lon - a.lon) * RAD / 2) ** 2; return 6880 * Math.asin(Math.min(1, Math.sqrt(s))); };
   const bearing = (a, b) => (Math.atan2(Math.sin((b.lon - a.lon) * RAD) * Math.cos(b.lat * RAD), Math.cos(a.lat * RAD) * Math.sin(b.lat * RAD) - Math.sin(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.cos((b.lon - a.lon) * RAD)) / RAD + 360) % 360;
   /* The lookup is by callsign, and airlines reuse those for other legs and for
@@ -240,11 +280,24 @@
     if (!p || routes.has(p.cs) || !/^[A-Z]{3}\d/.test(p.cs)) return;
     routes.set(p.cs, {});
     try {
-      const r = await fetch("https://api.adsbdb.com/v0/callsign/" + encodeURIComponent(p.cs)), j = await r.json(), f = j.response && j.response.flightroute;
+      const r = await fetch("https://api.adsbdb.com/v0/callsign/" + encodeURIComponent(p.cs)), j = await r.json().catch(() => ({})), f = j.response && j.response.flightroute;
+      if (r.status === 429 || r.status >= 500) { routesRest = Date.now() + 300000; routes.delete(p.cs); return; }
       const end = e => ({ city: e.municipality || e.name, code: e.iata_code || e.icao_code, lat: e.latitude, lon: e.longitude });
-      if (f && f.origin && f.destination && typeof f.origin.latitude === "number" && typeof f.destination.latitude === "number") routes.set(p.cs, { o: end(f.origin), d: end(f.destination) });
+      if (f && f.origin && f.destination && typeof f.origin.latitude === "number" && typeof f.destination.latitude === "number") { routes.set(p.cs, { o: end(f.origin), d: end(f.destination), t: Date.now() }); p.rt = null; keepRoutes(); }
       paintCard();
     } catch (_) { setTimeout(() => routes.delete(p.cs), 60000); }
+  }
+
+  /* A photo of this very aircraft, as Sky shows. The credit is a condition of use. */
+  const photos = new Map();
+  async function photo(p) {
+    if (photos.has(p.hex)) return photos.get(p.hex); let out = null;
+    try {
+      const r = await fetch("https://api.planespotters.net/pub/photos/hex/" + encodeURIComponent(p.hex)), j = await r.json();
+      const best = (j.photos || []).sort((a, b) => (+b.id || 0) - (+a.id || 0))[0], src = best && (best.thumbnail_large || best.thumbnail || {}).src;
+      if (/^https:/.test(src || "")) out = { src, by: best.photographer || "", link: /^https:/.test(best.link || "") ? best.link : "https://www.planespotters.net/" };
+    } catch (_) {}
+    if (photos.size > 60) photos.clear(); photos.set(p.hex, out); return out;
   }
 
   /* ---------- airports -------------------------------------------------------- */
@@ -278,7 +331,18 @@
     map.on("mousemove", e => { map.getCanvas().style.cursor = planeAt(e.point) || airportAt(e.point) ? "pointer" : ""; });
     moving = false;
   }
-  const home = (c, o) => { const z = zoomFor(c.zoom); return Object.assign({ center: middle(c, z), zoom: z, bearing: 0, pitch: 0 }, o); };
+  /* Ambient mode counts the planes out loud, so most of those it counts must be on
+     the screen and clear of the caption: back away until they are. */
+  function backOff(c, z0) {
+    if (!S.text) return z0 - (S.wide ? .9 : 0);
+    const list = [...S.planes.values()].filter(p => !p.fix.ground && p.shown && !p.gone), need = Math.min(16, Math.ceil(list.length * .7)), W = innerWidth, H = innerHeight; let z = z0;
+    for (; z > z0 - 2; z -= .2) {
+      const k = 512 * Math.pow(2, z) / 360, m = middle(c, z), n = list.filter(p => { const x = (p.shown.lon - m[0]) * k, y = (m[1] - p.shown.lat) * k / Math.cos(m[1] * RAD); return Math.abs(x) < W * .47 && Math.abs(y) < H * .45 && !(x < -W * .05 && y > H * .2); }).length;
+      if (n >= need) break;
+    }
+    return z;
+  }
+  const home = (c, o) => { const z = backOff(c, zoomFor(c.zoom)); return Object.assign({ center: middle(c, z), zoom: z, bearing: 0, pitch: 0 }, o); };
   const zoomFor = z => z - (Math.min(innerWidth, innerHeight * 1.4) < 700 ? .9 : 0);
   /* The city goes in the middle of what the panel leaves free, not of the screen. */
   function middle(c, z) {
@@ -304,24 +368,63 @@
     style.layers = style.layers.filter(l => !/^highway_name|^road_oneway/.test(l.id));
     style.layers.forEach(l => { if (l.id === "water") l.paint["fill-color"] = "#13233a"; else if (l.id === "background") l.paint["background-color"] = "#0b0f16"; else if (l.id === "waterway") l.paint["line-color"] = "#13233a"; });
     gl.setWorkerUrl(new URL("vendor/maplibre/maplibre-gl-worker.mjs", document.baseURI).href);
-    map = new gl.Map({ container: "map", style, center, zoom, minZoom: 6, maxZoom: 17, maxPitch: 65, attributionControl: false, fadeDuration: 0 });
+    map = new gl.Map({ container: "map", style, center, zoom, minZoom: 2, maxZoom: 17, maxPitch: 65, attributionControl: false, fadeDuration: 0 });
     const m = map; let failed = null;
-    m.on("error", e => { const t = String(e.error && e.error.message || ""); if (/webgl|worker/i.test(t)) failed = t; });
-    m.on("webglcontextlost", () => { setTimeout(() => { if (map === m && m.painter && m.painter.context && m.painter.context.gl.isContextLost()) useLook("radar"); }, 8000); });
+    let wet = 0; m.on("error", e => { const t = String(e.error && e.error.message || ""); if (/^rain/.test(e.sourceId || "") && ++wet > 6) { wet = 0; if (map === m) setTimeout(rainFailed, 0); return; } if (/webgl|worker/i.test(t)) failed = t; });
+    m.on("webglcontextlost", () => { setTimeout(() => { if (map === m && m.painter && m.painter.context && m.painter.context.gl.isContextLost()) useLook("radar", true); }, 8000); });
     m.addControl(new gl.NavigationControl({ visualizePitch: true }), "top-right"); m.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
     await limit(new Promise((ok, no) => { if (m.isStyleLoaded()) ok(); else m.once("style.load", ok); const t = setInterval(() => { if (failed) { clearInterval(t); no(new Error(failed)); } }, 300); m.once("style.load", () => clearInterval(t)); m.once("remove", () => clearInterval(t)); }), 20000, "map style did not load");
   }
   /* One map is built at a time: choosing a look while the first map is still
      loading waits for it instead of tearing it down half made. */
+  /* Rain, from RainViewer: the last hour played through, then held on the newest
+     picture. Large tiles, only to
+     zoom 6 (the detail there is), and few steps: it allows so many requests a minute. */
+  const RAIN = 4; let rainAt = 0, rainStep = 0, rainOn = store.get("tb.planes.rain") !== "off";
+  async function rain(again) {
+    const m = map; if (!m || m.lite || !canvas) return;
+    const drop = () => { for (let i = 0; i < RAIN; i++) { if (m.getLayer("rain" + i)) m.removeLayer("rain" + i); if (m.getSource("rain" + i)) m.removeSource("rain" + i); } };
+    if (!rainOn) { drop(); return; } if (!again && m.getLayer("rain0")) return;
+    try {
+      const j = await (await fetch("https://api.rainviewer.com/public/weather-maps.json")).json(), past = j.radar.past.slice(-RAIN); if (map !== m || !rainOn) return;
+      drop(); rainAt = Date.now(); const before = (m.getStyle().layers.find(l => /^place_|^runways/.test(l.id)) || {}).id;
+      past.forEach((f, i) => {
+        if ((S.slow || still.matches) && i < past.length - 1) return;
+        m.addSource("rain" + i, { type: "raster", tiles: [j.host + f.path + "/512/{z}/{x}/{y}/2/1_1.png"], tileSize: 512, maxzoom: 6, attribution: '<a href="https://www.rainviewer.com/">RainViewer</a>' });
+        m.addLayer({ id: "rain" + i, type: "raster", source: "rain" + i, paint: { "raster-opacity": i === past.length - 1 ? .3 : 0, "raster-opacity-transition": { duration: 350 }, "raster-fade-duration": 0 } }, before);
+      });
+    } catch (_) {}
+  }
+  /* Refused or unreachable: take it off and leave it alone for ten minutes. */
+  function rainFailed() { rainAt = Date.now(); for (let i = 0; i < RAIN; i++) { if (map.getLayer("rain" + i)) map.removeLayer("rain" + i); if (map.getSource("rain" + i)) map.removeSource("rain" + i); } }
+  function rainTick() {
+    if (!map || map.lite || !rainOn || document.hidden) return; if (Date.now() - rainAt > 600000) { rainAt = Date.now(); rain(true); return; }
+    if (S.slow || still.matches || !map.getLayer("rain0")) return;
+    rainStep = (rainStep + 1) % (RAIN + 14); const show = Math.min(rainStep, RAIN - 1);                       // ten seconds on the newest between loops
+    for (let i = 0; i < RAIN; i++) if (map.getLayer("rain" + i)) map.setPaintProperty("rain" + i, "raster-opacity", i === show ? .3 : 0);
+  }
+  /* For reading across a room: fewer place names, and those larger. */
+  let plain = null;
+  const scaled = (v, k) => typeof v === "number" ? v * k : Array.isArray(v) ? (v[0] === "interpolate" ? v.map((x, i) => i > 3 && i % 2 === 0 ? scaled(x, k) : x) : v[0] === "step" ? v.map((x, i) => i > 1 && i % 2 === 0 ? scaled(x, k) : x) : v) : v && v.stops ? Object.assign({}, v, { stops: v.stops.map(q => [q[0], scaled(q[1], k)]) }) : v;
+  function names() {
+    if (!map || map.lite || !canvas) return; const k = S.text ? S.text / 15 : 1;
+    if (!plain) { if (!S.text) return; plain = {}; map.getStyle().layers.forEach(l => { if (/^place_|^airports$|^water_name/.test(l.id)) plain[l.id] = (l.layout || {})["text-size"] || 16; }); }
+    Object.keys(plain).forEach(id => {
+      if (!map.getLayer(id)) return; const minor = /^place_(other|suburb|village|town)$/.test(id);
+      map.setLayoutProperty(id, "visibility", S.text && minor || id === "airports" && S.journey ? "none" : "visible"); if (!minor) map.setLayoutProperty(id, "text-size", scaled(plain[id], id === "airports" ? k * 1.1 : k));
+    });
+  }
+  function tuck() { const a = document.querySelector("#map .maplibregl-ctrl-attrib.maplibregl-compact-show"); if (a && S.text && innerWidth < 700) { a.classList.remove("maplibregl-compact-show"); a.removeAttribute("open"); } }     // small screens: the map credit folds to its (i) after a while
+  function dress() { setTimeout(tuck, 8000); plain = null; layAirports(); rain(); names(); }
   let building = Promise.resolve();
   const inTurn = job => (building = building.then(job, job));
-  function useLook(look) {
-    store.set("tb.planes.look", look); wanted = look; paintLook();
+  function useLook(look, forNow) {                                              // forNow: this device is struggling, which is not a preference
+    if (!forNow) store.set("tb.planes.look", look); wanted = look; paintLook();
     return inTurn(async () => {
       if (!map || (wanted === "radar") === !!map.lite) return;
       const c = map.getCenter(), z = map.getZoom(); setFollow(false);
       try { map.remove(); } catch (_) {} $("#map").innerHTML = ""; map = canvas = null; drawn = [];
-      await makeMap([c.lng, c.lat], z); layAirports(); wanted = map.lite ? "radar" : "streets"; paintLook();
+      await makeMap([c.lng, c.lat], z); dress(); wanted = map.lite ? "radar" : "streets"; paintLook();
     });
   }
   let wanted = new URLSearchParams(location.search).get("look") || store.get("tb.planes.look") || "streets";
@@ -344,8 +447,8 @@
   function step(wall) {                                                       // move everything to now
     const t = Date.now(), dt = clamp((wall - lastStep) / 1000, 0, 1); lastStep = wall; let count = 0; const counts = {};
     S.planes.forEach((p, id) => {
-      const lost = t - Math.max(p.listed, p.fix.at) > COAST_MS || t - p.fix.at > 30000 + COAST_MS;
-      if (lost && !p.gone) p.gone = t; if (!lost) p.gone = 0;
+      const limit = patience(p), lost = t - Math.max(p.listed, p.fix.at) > limit - 30000 || t - p.fix.at > limit;
+      if (lost && !p.gone) { p.gone = t; if (p.fix.down != null) say("on", p, airportBy(p.fix, 6)); } if (!lost) p.gone = 0;
       if (p.gone && t - p.gone > 3000) {
         S.planes.delete(id); seenAt.delete(id); if (p.hist.length > 1) (S.past || (S.past = [])).push(p);
         if (S.sel === p) { S.sel = null; setFollow(false); paintCard(); } return;
@@ -381,7 +484,7 @@
     const t = now(), w = map.getContainer().clientWidth, h = map.getContainer().clientHeight, k = canvas.width / w, z = map.getZoom();
     const pitch = map.getPitch ? map.getPitch() : 0, turned = map.getBearing ? map.getBearing() : 0, flat = 1 - .75 * (1 - Math.cos(pitch * RAD));
     const s0 = (z < 8 ? .58 : z < 10 ? .58 + (z - 8) * .16 : z < 13 ? .9 + (z - 10) * .17 : 1.41 + Math.min(.8, (z - 13) * .25)) * S.big;
-    const lift = Math.sin(pitch * RAD) * 110 * clamp((z - 7.5) / 3, .25, 1.3);           // tilted, a plane rides above its own shadow
+    const lift = Math.sin(pitch * RAD) * 110 * Math.max(1, S.big * .75) * clamp((z - 7.5) / 3, .25, 1.3);           // tilted, a plane rides above its own shadow
     ctx.setTransform(k, 0, 0, k, 0, 0); ctx.clearRect(0, 0, w, h); ctx.lineJoin = "round"; ctx.lineCap = "round";
     let list;
     if (S.replay) { list = replayed(t).filter(x => !S.off.has(x.p.team.key)); S.count = list.length; }
@@ -393,7 +496,7 @@
     list.forEach(x => {
       const g = pt(x.at.lon, x.at.lat); if (g.x < -90 || g.y < -90 || g.x > w + 90 || g.y > h + 160) return;
       const up = x.ground ? 0 : clamp(x.at.alt / 40000, 0, 1.1);
-      x.g = g; x.x = g.x; x.y = g.y - up * lift; x.up = up; x.dim = S.focus && x.p.team.key !== S.focus; x.s = s0 * SCALE[x.p.shape] * (x.ground ? .62 : 1); x.sel = x.p === S.sel; drawn.push(x);
+      x.g = g; x.x = g.x; x.y = g.y - up * lift; x.up = up; x.dim = S.focus && x.p.team.key !== S.focus; x.s = s0 * SCALE[x.p.shape] * (x.ground ? .62 : 1); x.sel = x.p === S.sel || x.p === S.spot || x.p === S.journey; if (!S.journey || x.sel) drawn.push(x);
     });
     drawn.sort((a, b) => (a.sel - b.sel) || (a.up - b.up));                      // higher planes pass over lower ones
 
@@ -406,14 +509,14 @@
         ctx.globalAlpha = x.alpha * (x.sel ? .35 + b * .2 : .1 + b * .16); ctx.beginPath(); ctx.moveTo(px[i0].x, px[i0].y); for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(px[i].x, px[i].y); ctx.stroke();
       }
     });
-    if (S.sel && !S.replay) aim(pt, z);
+    rings(pt); if (S.journey && !S.replay) journey(pt); else if (S.sel && !S.replay) aim(pt, z);
 
     const place = (x, X, Y, f) => { ctx.save(); ctx.translate(X, Y); ctx.scale(1, flat); ctx.rotate((x.hdg - turned) * RAD); ctx.scale(x.s * (1 - .3 * Math.abs(x.p.bank || 0)), x.s); f(); ctx.restore(); };
     ctx.fillStyle = "#04070c";                                                     // shadow on the ground, further off the higher it is
     drawn.forEach(x => { if (x.ground || x.dim) return; const o = 2 + x.up * 13 * s0; ctx.globalAlpha = .42 * x.alpha * (1 - x.up * .35); place(x, x.g.x + (pitch > 5 ? 0 : o * .7), x.g.y + (pitch > 5 ? 0 : o), () => ctx.fill(SHAPE[x.p.shape])); });
     if (pitch > 15) { ctx.strokeStyle = "#cfe0ff"; ctx.lineWidth = 1; drawn.forEach(x => { if (x.up * lift < 12 || x.dim) return; ctx.globalAlpha = (x.sel ? .6 : .22) * x.alpha; ctx.beginPath(); ctx.moveTo(x.g.x, x.g.y); ctx.lineTo(x.x, x.y); ctx.stroke(); }); }
     drawn.forEach(x => {
-      ctx.globalAlpha = x.alpha * (x.dim ? .22 : x.ground ? .75 : 1);
+      ctx.globalAlpha = x.alpha * (x.dim ? .38 : x.ground ? .75 : 1);
       place(x, x.x, x.y, () => {
         const P = SHAPE[x.p.shape]; ctx.lineWidth = 3.4 / Math.max(.8, x.s); ctx.strokeStyle = "rgba(8,13,21,.92)"; ctx.stroke(P);
         ctx.fillStyle = x.ground ? KINDS.ground[1] : x.p.team.fill; ctx.fill(P); ctx.lineWidth = .9; ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.stroke(P);
@@ -424,8 +527,54 @@
       });
     });
     ctx.globalAlpha = 1;
-    if (S.sel) { const x = drawn.find(q => q.sel); if (x) { const r = 15 * x.s + 8, beat = still.matches ? 0 : wall % 2400 / 2400; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x.x, x.y, r, 0, 7); ctx.stroke(); if (beat) { ctx.globalAlpha = .5 * (1 - beat); ctx.beginPath(); ctx.arc(x.x, x.y, r + 22 * beat, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } } }
-    labels(z);
+    { const x = drawn.find(q => q.sel); if (x) { const r = 15 * x.s + 8, beat = still.matches ? 0 : wall % 2400 / 2400; ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(2, S.text * .12); ctx.beginPath(); ctx.arc(x.x, x.y, r, 0, 7); ctx.stroke(); if (beat) { ctx.globalAlpha = .5 * (1 - beat); ctx.beginPath(); ctx.arc(x.x, x.y, r + 22 * beat, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } } }
+    S.side += ((S.sideOn ? 1 : 0) - S.side) * .06; if (S.side < .004) S.side = 0;
+    if (S.text) bigLabels(z, h); else labels(z);
+    if (S.side) sideView(w, h, wall);
+  }
+  /* A take-off or a landing: rings spreading from the airport, or closing in on it. */
+  function rings(pt) {
+    const t = Date.now(); S.rings = S.rings.filter(q => t - q.at < 6000); if (still.matches || S.replay) return;
+    S.rings.forEach(q => {
+      const c = pt(q.lon, q.lat), R = Math.max(60, (S.text || 14) * 4.5); ctx.strokeStyle = q.color; ctx.lineWidth = Math.max(2, S.text * .14);
+      for (let i = 0; i < 3; i++) { let f = (t - q.at) / 2600 - i * .28; if (f <= 0 || f >= 1) continue; if (q.kind === "on") f = 1 - f; ctx.globalAlpha = .85 * (1 - f); ctx.beginPath(); ctx.arc(c.x, c.y, 6 + R * f, 0, 7); ctx.stroke(); }
+    }); ctx.globalAlpha = 1;
+  }
+  /* Points along the shortest way between two places. */
+  function arc(a, b, n) {
+    const D = Math.max(1e-6, nmLL(a, b) / 3440), v = c => [Math.cos(c.lat * RAD) * Math.cos(c.lon * RAD), Math.cos(c.lat * RAD) * Math.sin(c.lon * RAD), Math.sin(c.lat * RAD)], A1 = v(a), B1 = v(b), out = [];
+    for (let i = 0; i <= n; i++) { const f = i / n, s1 = Math.sin((1 - f) * D) / Math.sin(D), s2 = Math.sin(f * D) / Math.sin(D), c = A1.map((q, j) => q * s1 + B1[j] * s2); out.push([Math.atan2(c[1], c[0]) / RAD, Math.atan2(c[2], Math.hypot(c[0], c[1])) / RAD]); }
+    return out;
+  }
+  /* The whole trip on the map: flown solid, still to fly dotted, both cities named. */
+  function journey(pt) {
+    const p = S.journey, q = S.trip; if (!p.shown || !q) return; const u = S.text || 14, lw = Math.max(3, u * .22);
+    const line = pts => { ctx.beginPath(); pts.forEach((c, i) => { const g = pt(c[0], c[1]); i ? ctx.lineTo(g.x, g.y) : ctx.moveTo(g.x, g.y); }); ctx.stroke(); };
+    ctx.save(); ctx.strokeStyle = "rgba(8,13,21,.8)"; ctx.lineWidth = lw * 2.2; const done = arc(q.o, p.shown, 48), togo = arc(p.shown, q.d, 48); line(done); ctx.strokeStyle = p.team.fill; ctx.lineWidth = lw; line(done);
+    ctx.strokeStyle = "#e6efff"; ctx.globalAlpha = .8; ctx.setLineDash([1, lw * 2.6]); ctx.lineDashOffset = still.matches ? 0 : -(performance.now() / 45 % (lw * 2.6 + 1)); line(togo); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.font = "650 " + u * 1.1 + "px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.lineWidth = u * .28; ctx.strokeStyle = "rgba(8,13,21,.9)";
+    [[q.o, q.d], [q.d, q.o]].forEach(([c, other]) => {
+      const g = pt(c.lon, c.lat), me = pt(p.shown.lon, p.shown.lat), low = u * (Math.hypot(me.x - g.x, me.y - g.y) < u * 3 ? 2.6 : 1.3); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(g.x, g.y, u * .32, 0, 7); ctx.stroke(); ctx.fill();
+      const W = ctx.measureText(c.city).width, X = clamp(g.x - W * .5, 12, innerWidth - W - 12); ctx.strokeText(c.city, X, g.y + low); ctx.fillText(c.city, X, g.y + low);
+    }); ctx.restore();
+  }
+  /* From the side: every plane at its real height, straight below where it is on the map. */
+  function sideView(w, h) {
+    const e = S.side, H = h * .42, top = h - H * e, u = S.text || 14, floor = h - u * 2.1 + H * (1 - e), roof = top + u * 1.5, y = alt => floor - clamp(alt / 42000, 0, 1) * (floor - roof);
+    ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = "rgba(9,14,23,.95)"; ctx.fillRect(0, top, w, H + 2); ctx.strokeStyle = "#2f4263"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(w, top); ctx.stroke();
+    ctx.font = "550 " + u * .72 + "px system-ui, sans-serif"; ctx.textBaseline = "middle";
+    [0, 10000, 20000, 30000, 40000].forEach(a => { const Y = y(a); ctx.strokeStyle = a ? "#22314a" : "#6d84a8"; ctx.beginPath(); ctx.moveTo(0, Y); ctx.lineTo(w, Y); ctx.stroke(); if (a) { ctx.fillStyle = "#93a6c4"; ctx.fillText(a.toLocaleString() + " ft", u * .8, Y - u * .55); } });
+    ctx.textAlign = "center"; ctx.fillStyle = "#cfe0ff"; const taken = [];
+    nearby().map(a => ({ a, x: map.project([a.lon, a.lat]).x })).sort((p, q) => p.x - q.x).forEach(q => { if (q.x < u * 2 || q.x > w - u * 2 || taken.some(t => Math.abs(t - q.x) < u * 2.6)) return; taken.push(q.x); ctx.beginPath(); ctx.moveTo(q.x, floor - 4); ctx.lineTo(q.x, floor + 5); ctx.strokeStyle = "#cfe0ff"; ctx.stroke(); ctx.fillText(q.a.iata, q.x, floor + u * .85); });
+    ctx.textAlign = "left"; const k = clamp(S.big * .8, .9, 3), used = drawn.filter(x => !x.ground && !x.dim).map(x => [x.x - 11 * k, y(x.at.alt) - 5 * k, 22 * k, 10 * k]);
+    drawn.filter(x => !x.ground && !x.dim && x.x > 0 && x.x < w).forEach(x => {
+      const Y = y(x.at.alt), east = Math.sin((x.hdg) * RAD), vr = x.p.fix.vr; ctx.globalAlpha = .28 * x.alpha * e; ctx.strokeStyle = x.p.team.fill; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x.x, Math.min(top, x.y + 10 * x.s)); ctx.lineTo(x.x, Y); ctx.stroke();
+      ctx.globalAlpha = x.alpha; ctx.save(); ctx.translate(x.x, Y); ctx.scale(east < 0 ? -1 : 1, 1); ctx.rotate(-clamp(vr / 2500, -1, 1) * .16); ctx.scale(k * Math.max(.5, Math.abs(east)), k);
+      ctx.lineWidth = 2.4 / k; ctx.strokeStyle = "rgba(8,13,21,.9)"; ctx.stroke(SIDE); ctx.fillStyle = x.p.team.fill; ctx.fill(SIDE); ctx.restore();
+      ctx.font = "600 " + u * .74 + "px system-ui, sans-serif"; const name = x.p.cs, W = ctx.measureText(name).width, X = x.x + 15 * k, box = [X, Y - u * .5, W, u]; if (X + W > w || used.some(b => box[0] < b[0] + b[2] && box[0] + W > b[0] && box[1] < b[1] + b[3] && box[1] + u > b[1])) return;
+      used.push(box); ctx.fillStyle = "#e9f0ff"; ctx.fillText(name, X, Y);
+    });
+    ctx.restore();
   }
   /* A dashed line on to the destination, when it is known. */
   function aim(pt, z) {
@@ -434,6 +583,28 @@
     const D = d / 3440, q = []; const v = c => [Math.cos(c.lat * RAD) * Math.cos(c.lon * RAD), Math.cos(c.lat * RAD) * Math.sin(c.lon * RAD), Math.sin(c.lat * RAD)], A1 = v(a), B1 = v(b);
     const reach = Math.min(1, 400 / d); for (let i = 0; i <= 40; i++) { const f = i / 40 * reach, s1 = Math.sin((1 - f) * D) / Math.sin(D), s2 = Math.sin(f * D) / Math.sin(D), c = A1.map((n, j) => n * s1 + B1[j] * s2); q.push(pt(Math.atan2(c[1], c[0]) / RAD, Math.atan2(c[2], Math.hypot(c[0], c[1])) / RAD)); }
     ctx.save(); ctx.setLineDash([2, 8]); ctx.lineDashOffset = still.matches ? 0 : -(performance.now() / 70 % 10); ctx.strokeStyle = "#e6efff"; ctx.globalAlpha = .6; ctx.lineWidth = 2; ctx.beginPath(); q.forEach((c, i) => i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)); ctx.stroke(); ctx.restore();
+  }
+  /* Ambient mode's labels: large, few, and in words. Once a plane has a label it
+     keeps it, on the same side, so nothing flickers. */
+  const local = c => S.city && nmLL(c, S.city) < RADIUS_NM;
+  const whither = p => { const q = routeNow(p); return !q ? "" : local(q.d) && !local(q.o) ? "from " + q.o.city : "to " + q.d.city; };
+  let avoid = [], avoidAt = -1e9;
+  function bigLabels(z, h) {
+    if (S.journey) return;                                                       // its caption and the two cities say it all
+    const u = S.text, floor = S.side ? h - h * .42 * S.side : h, most = z < 7.4 ? 1 : S.side > .5 ? 6 : 11, used = drawn.filter(x => !x.ground).map(x => [x.x - 10 * x.s, x.y - 10 * x.s, 20 * x.s, 20 * x.s, x]); let n = 0;
+    if (performance.now() - avoidAt > 500) { avoidAt = performance.now(); avoid = [...document.querySelectorAll("#shCaption,#shFeed,.sh-top>*,#shPhoto")].map(el => el.getBoundingClientRect()).filter(b => b.width).map(b => [b.left - 8, b.top - 8, b.width + 16, b.height + 16, null]); }
+    used.push(...avoid);
+    ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    [...drawn].sort((a, b) => (b.sel - a.sel) || ((b.p.tag != null) - (a.p.tag != null)) || a.p.seed - b.p.seed).forEach(x => {
+      if (x.dim || x.ground || n >= most && !x.sel || x.y > floor - u || x.x < 0 || x.x > innerWidth || S.journey && !x.sel) { x.p.tag = null; return; }
+      const one = x.p.cs, two = S.replay ? "" : whither(x.p) || (Math.round(x.at.alt / 100) * 100).toLocaleString() + " ft" + (x.p.fix.vr > 400 ? " ↑" : x.p.fix.vr < -400 ? " ↓" : "");
+      ctx.font = "680 " + u + "px system-ui, sans-serif"; let W = ctx.measureText(one).width; ctx.font = "550 " + u * .86 + "px system-ui, sans-serif"; if (two) W = Math.max(W, ctx.measureText(two).width); W += u * .9;
+      const H = u * (two ? 2.35 : 1.45), o = 13 * x.s + (x.sel ? u * .9 : u * .2), spots = [[x.x + o, x.y - H / 2], [x.x - o - W, x.y - H / 2], [x.x - W / 2, x.y + o], [x.x - W / 2, x.y - o - H]];
+      const ok = q => q[0] > 4 && q[1] > 4 && q[0] + W < innerWidth - 4 && q[1] + H < floor - 4 && !used.some(b => b[4] !== x && q[0] < b[0] + b[2] && q[0] + W > b[0] && q[1] < b[1] + b[3] && q[1] + H > b[1]);
+      let i = x.p.tag != null && ok(spots[x.p.tag]) ? x.p.tag : spots.findIndex(ok); if (i < 0) { x.p.tag = null; if (!x.sel) return; i = 0; } else x.p.tag = i;
+      const q = spots[i]; n++; used.push([q[0], q[1], W, H, null]); ctx.globalAlpha = x.alpha; ctx.fillStyle = "rgba(9,14,23,.82)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(q[0], q[1], W, H, u * .3) : ctx.rect(q[0], q[1], W, H); ctx.fill();
+      ctx.font = "680 " + u + "px system-ui, sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText(one, q[0] + u * .45, q[1] + u * .76); if (two) { ctx.font = "550 " + u * .86 + "px system-ui, sans-serif"; ctx.fillStyle = "#bfd0ea"; ctx.fillText(two, q[0] + u * .45, q[1] + u * 1.72); }
+    }); ctx.globalAlpha = 1;
   }
   const feet = n => n >= 18000 ? "FL" + Math.round(n / 100) : (Math.round(n / 100) * 100).toLocaleString() + " ft";
   function labels(z) {
@@ -477,14 +648,14 @@
     const ms = (wall - w0) / wn; w0 = wall; wn = 0; slowRuns = ms > 55 ? slowRuns + 1 : 0;
     if (slowRuns < 2) return; slowRuns = 0;
     if (!S.slow) { S.slow = true; store.set("tb.planes.slow", "1"); if (map.setPixelRatio) map.setPixelRatio(1); size(); }
-    else if (!map.lite) useLook("radar");
+    else if (!map.lite) useLook("radar", true);
   }
 
   /* ---------- picking things ------------------------------------------------ */
   function planeAt(p) { let best = null, near = 22; drawn.forEach(x => { const m = Math.hypot(x.x - p.x, x.y - p.y) - 4 * x.s; if (m < near) { near = m; best = x.p; } }); return S.replay ? null : best; }
   function airportAt(p) { let best = null, near = 26; AIRPORTS.forEach(a => { const q = map.project([a.lon, a.lat]), m = Math.min(Math.hypot(q.x - p.x, q.y - p.y), Math.hypot(q.x - p.x, q.y + 20 - p.y)); if (m < near) { near = m; best = a; } }); return best; }
   function pick(p, a) { if (p !== S.sel) setFollow(false); S.sel = p || null; S.airport = p ? null : a || null; if (p) askRoute(p); paintCard(); }
-  const room = () => innerWidth <= 760 && !document.body.classList.contains("showing") ? { top: 110, bottom: innerHeight * .42, left: 0, right: 0 } : ({ top: Math.min(innerHeight * .28, 220), bottom: 0, left: innerWidth > 1000 && !document.body.classList.contains("showing") ? 320 : 0, right: 0 });
+  const room = () => innerWidth <= 760 && !document.body.classList.contains("showing") ? { top: 110, bottom: innerHeight * .42, left: 0, right: 0 } : ({ top: Math.min(innerHeight * .28, 220), bottom: 0, left: !document.body.classList.contains("showing") ? (innerWidth > 1000 ? 320 : 0) : S.scale > 1.1 && innerWidth > innerHeight ? innerWidth * .3 : 0, right: 0 });
   let settle = 0;
   function setFollow(on, zoom) {
     clearTimeout(settle); const was = S.follow || S.boarding; S.boarding = false;
@@ -517,7 +688,8 @@
   function paintPanel() {
     $("#count").textContent = S.count == null || !S.okAt ? "" : S.count.toLocaleString(); $("#countlbl").textContent = !S.okAt || S.count == null ? "" : S.count === 1 ? "plane in the air" : "planes in the air";
     const old = S.okAt ? Date.now() - S.okAt : 0, text = !S.fault ? "" : !base() ? S.fault : !S.okAt ? "The aircraft feed isn't answering. Trying again." : old > 45000 ? "The aircraft feed stopped answering. Trying again." : "";
-    $("#feed").textContent = text; $("#feed").hidden = !text; if (!S.okAt && text) { $("#status").textContent = text; $("#status").hidden = false; }
+    const held = !text && paused() ? "The aircraft feed has paused. Planes are flying on estimates." : "";
+    $("#feed").textContent = text || held; $("#feed").hidden = !(text || held); if (!S.okAt && text) { $("#status").textContent = text; $("#status").hidden = false; }
     const ready = S.startedAt && Date.now() - S.startedAt > REPLAY_MIN; $("#replay").setAttribute("aria-disabled", String(!ready));
     if (ready && $("#replayhint").dataset.wait) $("#replayhint").hidden = true;
     buildGroups();
@@ -562,14 +734,14 @@
   async function open(key) {
     clearTimeout(retry); const c = CITIES.find(x => x.key === key) || CITIES[0], token = ++S.token;
     if (S.replay) setReplay(false); setFollow(false);
-    S.city = c; S.planes.clear(); seenAt.clear(); S.past = []; S.sel = S.airport = null; S.focus = ""; S.count = null; S.okAt = 0; S.counts = {}; S.fault = ""; S.startedAt = Date.now(); waitUntil = 0; fails = 0; radius = RADIUS_NM;
+    S.city = c; S.planes.clear(); seenAt.clear(); S.past = []; S.sel = S.airport = null; S.focus = ""; S.count = null; S.okAt = 0; S.counts = {}; S.fault = ""; S.events = []; S.rings = []; S.tally = null; S.spot = S.journey = null; S.wide = false; S.newsAt = 0; S.startedAt = Date.now(); waitUntil = 0; fails = 0; radius = RADIUS_NM;
     $("#city").value = c.key; $("#status").textContent = "Loading planes…"; $("#status").hidden = false; paintCard(); paintLook();
     try {
-      if (!AIRPORTS.length) json("airport-runways.json?v=1").then(j => { AIRPORTS = j.airports; layAirports(); }).catch(() => {});
+      if (!AIRPORTS.length) json("airport-runways.json?v=1").then(j => { AIRPORTS = j.airports; layAirports(); names(); }).catch(() => {});
       poll(true);                                                                      // the planes need not wait for the streets
       await inTurn(async () => { if (token !== S.token) return; if (map) map.jumpTo(home(c)); else { await makeMap(home(c).center, zoomFor(c.zoom)); wanted = map.lite ? "radar" : "streets"; } });
       if (token !== S.token) return false;
-      layAirports(); paintLook(); tries = 0;
+      dress(); paintLook(); tries = 0;
       store.set("tb.planes.city", c.key); document.title = c.name + " live plane map — Transit Project";
       const u = new URL(location); u.searchParams.set("city", c.key); history.replaceState(null, "", u);
       return true;
@@ -577,6 +749,16 @@
       console.warn(e); if (token !== S.token) return false;
       const wait = Math.min(60, 5 * Math.pow(2, tries++)); $("#status").textContent = "The plane map could not load. Trying again in " + wait + " seconds."; retry = setTimeout(() => open(c.key), wait * 1000); return false;
     }
+  }
+  /* Sized off the screen, so a small tablet and a big television read the same from
+     the same number of screen-heights away. z: the person's own size setting. */
+  function roomSize(on, z) {
+    const v = Math.min(innerWidth, innerHeight, innerWidth / 1.2); S.scale = z || 1; S.text = on ? clamp(v * .031 * (z || 1), 13, 110) : 0; S.big = on ? clamp(v / 720 * 1.95 * Math.sqrt(z || 1), 1.15, 6) : 1; names();
+  }
+  /* Fit a set of [lon, lat] points in the part of the screen the captions leave. */
+  function fit(pts, ms) {
+    const lon = pts.map(p => p[0]), lat = pts.map(p => p[1]), a = [Math.min(...lon), Math.min(...lat)], b = [Math.max(...lon), Math.max(...lat)]; if (map.lite || b[0] - a[0] > 170) return false;
+    map.fitBounds([a, b], { padding: { top: innerHeight * .2, bottom: innerHeight * .4, left: innerWidth * .1, right: innerWidth * .1 }, maxZoom: 8, bearing: 0, pitch: 0, duration: ms || 3500 }); return true;
   }
   function whole(ms) { map.easeTo(home(S.city, { duration: ms || 2600, padding: { top: 0, bottom: 0, left: 0, right: 0 } })); }
 
@@ -597,10 +779,10 @@
     $("#livebtn").onclick = () => setReplay(false);
     $("#replay").onclick = () => { if (setReplay(true)) return; const el = $("#replayhint"); el.dataset.wait = "1"; el.textContent = "Replay speeds up what this screen has seen. Ready in " + Math.max(1, Math.ceil((REPLAY_MIN - (Date.now() - S.startedAt)) / 60000)) + " min."; el.hidden = false; };
     $("#scrub").oninput = e => { S.scrubbing = Date.now(); S.simAt = S.replayFrom + (Date.now() - S.replayFrom) * e.target.value / 1000; S.simWall = performance.now(); };
-    $("#fold").onclick = () => { const o = document.body.classList.toggle("pl-open"); $("#fold").setAttribute("aria-expanded", String(o)); };
+    $("#rainbtn").setAttribute("aria-pressed", String(rainOn)); $("#fold").onclick = () => { const o = document.body.classList.toggle("pl-open"); $("#fold").setAttribute("aria-expanded", String(o)); };
     addEventListener("keydown", e => { if (e.key === "Escape") pick(null, null); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden && S.city) { S.planes.forEach(p => { p.shown = null; p.err = null; p.trail = []; }); poll(); } });
-    setInterval(poll, POLL_MS); setInterval(() => { if (!document.hidden && !S.replay) sample(); }, 8000);
+    setInterval(poll, POLL_MS); setInterval(nextRoute, 1500); setInterval(rainTick, 700); setInterval(() => { if (!document.hidden && !S.replay) sample(); }, 8000);
     setInterval(() => {
       if (document.hidden || !S.city) return; $("#clock").textContent = clock(now(), !S.replay);
       if (S.replay && Date.now() - (S.scrubbing || 0) > 400) $("#scrub").value = (now() - S.replayFrom) / (Date.now() - S.replayFrom) * 1000; paintPanel(); paintCard();
@@ -608,7 +790,7 @@
     requestAnimationFrame(frame);
     const q = new URLSearchParams(location.search).get("city") || store.get("tb.planes.city"); open(ALIAS[q] || q || "nyc");
   }
-  document.addEventListener("click", e => { const l = e.target.closest("[data-look]"); if (l) useLook(l.dataset.look); if (e.target.closest("[data-full]")) fullscreen(); });
+  document.addEventListener("click", e => { const l = e.target.closest("[data-look]"); if (l) useLook(l.dataset.look); const w = e.target.closest("#rainbtn"); if (w) { TBPlanes.rain(!rainOn); w.setAttribute("aria-pressed", String(rainOn)); } if (e.target.closest("[data-full]")) fullscreen(); });
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
   const paintFs = () => { document.querySelectorAll("[data-full]").forEach(b => { b.textContent = fsEl() ? "Leave full screen" : "Full screen"; }); };
   function fullscreen(on) {
@@ -619,6 +801,6 @@
   document.addEventListener("fullscreenchange", paintFs); document.addEventListener("webkitfullscreenchange", paintFs);
   if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) document.documentElement.classList.add("no-fs");
   /* What plane-show.js drives, and handy from the console. */
-  window.TBPlanes = { state: S, CITIES, now, open, setReplay, setFollow, pick, askRoute, routeOf, traffic, nearby, whole, zoomFor, clock, badge, esc, store, fullscreen, inFull: () => !!fsEl(), map: () => map, paintLook, doing, hidden, teams, nmLL, predict, takeFix, ahead, REPLAY_MIN };
+  window.TBPlanes = { state: S, home, ownName, names, CITIES, now, open, setReplay, setFollow, pick, askRoute, routeOf, traffic, nearby, whole, zoomFor, clock, badge, esc, store, fullscreen, inFull: () => !!fsEl(), map: () => map, paintLook, doing, hidden, teams, nmLL, routeNow, eventCity, photo, arc, fit, roomSize, paused, whither, rain: on => { rainOn = on; store.set("tb.planes.rain", on ? "on" : "off"); rain(); }, raining: () => rainOn, predict, takeFix, ahead, REPLAY_MIN };
   start();
 })();
