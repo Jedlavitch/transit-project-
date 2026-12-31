@@ -329,8 +329,8 @@
 
   /* ---------- airport delays (FAA), US airports only --------------------------- */
   let faa = {}, faaAt = 0;
-  async function askFaa() {
-    if (document.hidden || Date.now() - faaAt < 180000) return; faaAt = Date.now();
+  async function askFaa(first) {
+    if (document.hidden && !first || Date.now() - faaAt < 180000) return; faaAt = Date.now();
     try { const j = await json("faa-delays.json?t=" + Math.floor(Date.now() / 120000)); const ok = j.ok && TBFaa.fresh(j); faa = ok ? TBFaa.clean(j.airports) : {}; if (!ok) faaAt = 0; paintDelays(); paintCard(); } catch (_) { faaAt = 0; }              // missed: ask again in 30 s, not 3 min
   }
   const delaysAt = code => faa[String(code || "").toUpperCase()] || [];
@@ -842,8 +842,8 @@
     $("#scrub").oninput = e => { S.scrubbing = Date.now(); S.simAt = S.replayFrom + (Date.now() - S.replayFrom) * e.target.value / 1000; S.simWall = performance.now(); };
     $("#rainbtn").setAttribute("aria-pressed", String(rainOn)); $("#fold").onclick = () => { const o = document.body.classList.toggle("pl-open"); $("#fold").setAttribute("aria-expanded", String(o)); };
     addEventListener("keydown", e => { if (e.key === "Escape") pick(null, null); });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && S.city) { S.planes.forEach(p => { p.shown = null; p.err = null; p.trail = []; }); poll(); } });
-    askFaa(); setInterval(askFaa, 30000); setInterval(poll, POLL_MS); setInterval(nextRoute, 1500); setInterval(rainTick, 700); setInterval(() => { if (!document.hidden && !S.replay) sample(); }, 8000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && S.city) { S.planes.forEach(p => { p.shown = null; p.err = null; p.trail = []; }); poll(); askFaa(); } });
+    askFaa(true); setInterval(() => askFaa(), 30000); setInterval(poll, POLL_MS); setInterval(nextRoute, 1500); setInterval(rainTick, 700); setInterval(() => { if (!document.hidden && !S.replay) sample(); }, 8000);
     setInterval(() => {
       if (document.hidden || !S.city) return; $("#clock").textContent = clock(now(), !S.replay);
       if (S.replay && Date.now() - (S.scrubbing || 0) > 400) $("#scrub").value = (now() - S.replayFrom) / (Date.now() - S.replayFrom) * 1000; paintPanel(); paintCard();
