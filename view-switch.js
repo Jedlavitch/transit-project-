@@ -163,7 +163,7 @@
      in one panel (features.js, fetched after the page or on the first press). The
      boards and Sky bring their own button; the maps are given one here. If the
      panel cannot be fetched, a board's own menu still opens. */
-  var asked = null, FEATURES = "features.js?v=1", FEATURES_CSS = "features.css?v=1";
+  var asked = null, FEATURES = "features.js?v=2", FEATURES_CSS = "features.css?v=1";
   function features() {
     return asked || (asked = Promise.all([["link", "href", FEATURES_CSS], ["script", "src", FEATURES]].map(function (x) {
       return new Promise(function (ok, no) { var el = document.createElement(x[0]); if (x[0] === "link") el.rel = "stylesheet"; el[x[1]] = x[2]; el.onload = ok; el.onerror = no; document.head.appendChild(el); });

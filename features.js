@@ -205,14 +205,15 @@
   window.TBFeatures = { open: open, close: close, isOpen: function () { return !!(sheet && !sheet.hidden); }, list: LIST };
 
   /* Arrived from another view with ?open=<id>: wait for its control, press it
-     once, and take the word out of the address so a reload does not repeat it. */
+     once (the train map goes back to Now when its trains arrive, so not before),
+     and take the word out of the address so a reload does not repeat it. */
   function boxReady(id, tries) { var el = document.getElementById(id); return el && (el.style.display !== "none" || tries > 40); }      // some boxes wait for the first departures
   var want = null; try { want = byId(new URLSearchParams(location.search).get("open")); } catch (e) {}
   if (want && want.at === page()) {
     try { var u = new URL(location.href); u.searchParams.delete("open"); history.replaceState(history.state, "", u); } catch (e) {}
     var tries = 0, timer = setInterval(function () {
-      var ready = document.readyState === "complete" && (want.sel ? document.querySelector(want.sel) : want.box ? boxReady(want.box, tries) : want.set ? document.getElementById("settingsBtn") : true);
-      if (ready || ++tries > 60) { clearInterval(timer); if (ready) setTimeout(function () { run(want); }, 500); }
+      var ready = document.readyState === "complete" && (want.at === "trains" && !(window.TBTrains && TBTrains.state.openedAt) ? false : want.sel ? document.querySelector(want.sel) : want.box ? boxReady(want.box, tries) : want.set ? document.getElementById("settingsBtn") : true);
+      if (ready || ++tries > 160) { clearInterval(timer); if (ready) setTimeout(function () { run(want); }, 500); }
     }, 250);
   }
 })();
