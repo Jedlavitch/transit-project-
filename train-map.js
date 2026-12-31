@@ -26,7 +26,11 @@
   const CITIES = [["nyc", "New York"], ["dc", "Washington DC"], ["philadelphia", "Philadelphia"], ["boston", "Boston"],
                   ["chicago", "Chicago"], ["sanfrancisco", "San Francisco"], ["losangeles", "Los Angeles"]];
   const POLL_MS = 25000, STALE_MS = 180000, LOOKAHEAD = 1800;
-  const BG = [23, 32, 43];
+  /* Lines are drawn part-way to the map behind them, and stations in its ink: a dark map or a light one (TBTheme, view-switch.js). */
+  const light = () => !!window.TBTheme && TBTheme.day();
+  const INKS = { dark: { bg: [15, 17, 21], stop: "#181b21", stopRim: "#c3cfdd", name: "#dbe4ef", halo: "#121a24", mark: "#fff", say: "#f4f7ff", sayHalo: "rgba(9,14,22,.9)", fade: .5 },
+    light: { bg: [244, 243, 239], stop: "#ffffff", stopRim: "#4a5362", name: "#1c222c", halo: "#ffffff", mark: "#111318", say: "#111318", sayHalo: "rgba(255,255,255,.95)", fade: .3 } };
+  let C = INKS[light() ? "light" : "dark"];
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const store = { get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
@@ -469,10 +473,13 @@
       const x = g.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); return true;
     } catch (_) { return false; }
   }
+  let drawnDay = null;
   async function streetMap(center, zoom) {
     if (!canStreets()) throw new Error("this browser is too old for the street map, or has no WebGL 2");
     const limit = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what)), ms))]);
-    const [gl, style] = await limit(Promise.all([import(new URL("vendor/maplibre/maplibre-gl.mjs", document.baseURI).href), json("map-data/streets-dark.json")]), 25000, "map code did not load");
+    const day = drawnDay = light(); C = INKS[day ? "light" : "dark"];
+    const [gl, style] = await limit(Promise.all([import(new URL("vendor/maplibre/maplibre-gl.mjs", document.baseURI).href), json("map-data/streets-" + (day ? "light" : "dark") + ".json")]), 25000, "map code did not load");
+    if (day) style.layers = style.layers.filter(l => !/^poi_|^highway-shield|^road_shield|^road_one_way/.test(l.id));   // the light style is busier: leave the trains the colour
     gl.setWorkerUrl(new URL("vendor/maplibre/maplibre-gl-worker.mjs", document.baseURI).href);
     map = new gl.Map({ container: "map", style, center, zoom, minZoom: 7, maxZoom: 18, maxPitch: 65, attributionControl: false, fadeDuration: 0 });
     const m = map; let failed = null;
@@ -483,6 +490,10 @@
   }
   /* Swap renderer in place. `auto` means the device chose, not the person. */
   let swapping = false;
+  if (window.TBTheme) TBTheme.onChange(function again() {                 // two different street maps, so draw it again where it was
+    C = INKS[light() ? "light" : "dark"]; if (swapping) { setTimeout(again, 400); return; } if (!map || !S.data || drawnDay === light()) return;
+    drawnDay = light(); useLook(map.lite ? "lines" : "streets", true);
+  });
   async function useLook(look, auto) {
     if (swapping || !map || !S.data) return; swapping = true;
     try {
@@ -503,7 +514,7 @@
         const r = sys.routes[p.r], k = r.key + p.sh; mode[r.key] = r.mode;
         p.s.forEach(i => { if (!keys.has(i)) keys.set(i, new Set()); keys.get(i).add(r.key); });
         if (seen.has(k)) return; seen.add(k);
-        lines.push({ key: r.key, color: hex(mix(rgb(r.fill), BG, .5)), bright: hex(mix(rgb(r.fill), BG, .15)), rail: r.mode === "rail" ? 1 : 0, pts: sys.tracks[p.sh].pts });
+        lines.push({ key: r.key, color: hex(mix(rgb(r.fill), C.bg, C.fade)), bright: hex(mix(rgb(r.fill), C.bg, .1)), rail: r.mode === "rail" ? 1 : 0, pts: sys.tracks[p.sh].pts });
       });
       keys.forEach((set, i) => { const st = sys.stations[i], ks = [...set]; stops.push({ sys: sys.id, i, name: st[0], lon: st[1], lat: st[2], keys: ks, tram: ks.every(k => mode[k] === "tram") ? 1 : 0 }); });
     });
@@ -518,9 +529,9 @@
       paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.1, 11, 2, 14, 3.6, 17, 7] } });
     map.addLayer({ id: "stops", type: "circle", source: "stops", minzoom: 11, paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, ["case", ["==", ["get", "tram"], 1], 0, 1.2], 13, ["case", ["==", ["get", "tram"], 1], 1.2, 2.6], 16, 5.5],
-      "circle-color": "#17202b", "circle-stroke-color": "#c3cfdd", "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 11, .6, 14, 1.5] } });
+      "circle-color": C.stop, "circle-stroke-color": C.stopRim, "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 11, .6, 14, 1.5] } });
     map.addLayer({ id: "stop-names", type: "symbol", source: "stops", minzoom: 12.6, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 12.6, 10.5, 16, 13], "text-anchor": "left", "text-offset": [.8, 0], "text-max-width": 9, "text-optional": true },
-      paint: { "text-color": "#dbe4ef", "text-halo-color": "#121a24", "text-halo-width": 1.4 } });
+      paint: { "text-color": C.name, "text-halo-color": C.halo, "text-halo-width": 1.4 } });
   }
   function applyFilter() {
     if (map && map.lite) { map.dirty = true; return; }
@@ -590,7 +601,7 @@
       seen.forEach(d => {
         const name = bullet(d.r.route), m = d.px[d.px.length - 1];
         if (name) {
-          ctx.font = "700 " + (name.length > 1 ? R * 1.02 : R * 1.3) + "px system-ui, sans-serif";
+          ctx.font = "700 " + (name.length > 1 ? R * 1.02 : R * 1.3) + "px 'IBM Plex Sans', system-ui, sans-serif";
           const half = Math.max(R, ctx.measureText(name).width / 2 + 4);
           ctx.beginPath(); ctx.roundRect ? ctx.roundRect(m.x - half, m.y - R, half * 2, R * 2, R) : ctx.arc(m.x, m.y, R, 0, 7);
           ctx.fillStyle = d.r.route.fill; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = "#f4f7ff"; ctx.stroke();
@@ -599,11 +610,11 @@
         const say = z >= 13.6 && carShort(d.r); if (!say) return;
         // Ahead of the train rather than over its own cars, and outside the ring if it is the chosen one.
         const px = Math.round(8 + S.big * 4), out = (d.r === S.sel ? thick + 13 : name ? R : thick / 2 + 2) + px * .75, y = m.y + (d.px[0].y > m.y + 2 ? -out : out);
-        ctx.font = "600 " + px + "px system-ui, sans-serif"; ctx.lineWidth = 3.5; ctx.strokeStyle = "rgba(9,14,22,.9)";
-        ctx.strokeText(say, m.x, y); ctx.fillStyle = "#f4f7ff"; ctx.fillText(say, m.x, y);
+        ctx.font = "600 " + px + "px 'IBM Plex Sans', system-ui, sans-serif"; ctx.lineWidth = 3.5; ctx.strokeStyle = C.sayHalo;
+        ctx.strokeText(say, m.x, y); ctx.fillStyle = C.say; ctx.fillText(say, m.x, y);
       });
     } else if (z >= 10.5) { ctx.fillStyle = "#fff"; seen.forEach(d => { const m = d.px[d.px.length - 1]; ctx.beginPath(); ctx.arc(m.x, m.y, thick * .3, 0, 7); ctx.fill(); }); }
-    if (S.sel) { const d = drawn.find(x => x.r === S.sel); if (d) { const m = d.px[d.px.length - 1]; ctx.beginPath(); ctx.arc(m.x, m.y, thick + 11, 0, 7); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); } }
+    if (S.sel) { const d = drawn.find(x => x.r === S.sel); if (d) { const m = d.px[d.px.length - 1]; ctx.beginPath(); ctx.arc(m.x, m.y, thick + 11, 0, 7); ctx.strokeStyle = C.mark; ctx.lineWidth = 2; ctx.stroke(); } }
   }
   /* The gaps between cars: n-1 marks across the train, evenly spaced over what is drawn, round ends included. */
   function couplings(d, thick) {

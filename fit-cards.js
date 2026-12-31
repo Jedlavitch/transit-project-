@@ -59,16 +59,6 @@
    narrower one wastes the wider one's real estate -- or the reverse,
    doesn't fit. */
 @media (min-width:481px) and (max-width:1220px){
-  header{padding:8px 12px; gap:6px 10px}
-  header .brandmark--sm{width:18px; height:18px; min-width:0; min-height:0; margin:0}
-  header .title{font-size:14px}
-  header .title small{font-size:10px; margin-left:5px}
-  .city-picker select{padding:5px 20px 5px 9px; font-size:11px; border-radius:8px}
-  .view-links{gap:5px}
-  .view-links a{padding:4px 8px; font-size:11px; border-radius:7px}
-  header button{padding:4px 7px; font-size:11px; border-radius:7px}
-  header .clock .time{font-size:16px}
-  header .clock .meta{font-size:9px; margin-top:1px}
   #map{border-radius:8px}
   /* \`body .card\`, not a bare \`.card\`: theme.css's premium pass sets
      \`body .card{padding:14px 16px}\` at (0,1,1), which outranks a bare class
@@ -465,24 +455,7 @@ body .card.tb-tight .statline{display:none}
 /* TV browsers often expose a 960x540 or 1280x720 viewport. Keep the map
    beside the departures regardless of the tablet media-query breakpoint. */
 :root[data-tv-layout="true"] body #app{display:flex;flex-direction:column;zoom:var(--ui-zoom);width:var(--tv-app-w);height:var(--tv-app-h);min-height:0;overflow:hidden}
-:root[data-tv-layout="true"] body #app > header{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;padding:10px 14px;min-height:66px;flex:none;pointer-events:auto}
-:root[data-tv-layout="true"] body header .homelink{order:0;flex:none}
-:root[data-tv-layout="true"] body header .brandmark--sm{width:28px;height:28px;margin:0}
-:root[data-tv-layout="true"] body header .title{order:0;flex:1 1 160px;min-width:0;font-size:20px;line-height:1.1}
-:root[data-tv-layout="true"] body header .tb-board-kicker{font-size:8px;margin:0 0 3px}
-:root[data-tv-layout="true"] body header .tb-board-city{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-:root[data-tv-layout="true"] body header .title small{display:block;font-size:12px;margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-:root[data-tv-layout="true"] body header #tbLocBtn{font-size:12px}
-:root[data-tv-layout="true"] body header .clock{order:0;flex:none;margin-left:8px;max-width:175px}
-:root[data-tv-layout="true"] body header .clock .time{font-size:25px;white-space:nowrap}
-:root[data-tv-layout="true"] body header .clock .meta{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:175px}
-:root[data-tv-layout="true"] body header .city-picker select{width:110px;max-width:110px;padding:8px 22px 8px 8px;font-size:11px}
-:root[data-tv-layout="true"] body header button,:root[data-tv-layout="true"] body header .tb-board-views > summary{min-height:32px;height:32px;padding:6px 9px;font-size:11px;white-space:nowrap}
-:root[data-tv-layout="true"] body header .tb-board-views{display:block;position:relative;flex:none}
-:root[data-tv-layout="true"] body header .tb-board-views > summary{display:flex;align-items:center;gap:8px;cursor:pointer;border:1px solid var(--line);border-radius:7px;background:var(--panel);list-style:none}
-:root[data-tv-layout="true"] body header .tb-board-views .view-links{display:none;position:absolute;top:40px;right:0;width:185px;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;z-index:1200}
-:root[data-tv-layout="true"] body header .tb-board-views[open] .view-links{display:flex;flex-direction:column}
-:root[data-tv-layout="true"] body header .tb-board-views .view-links a{display:block;font-size:13px;padding:8px}
+:root[data-tv-layout="true"] body #app > .vs-bar{flex-wrap:nowrap;padding:10px 14px}
 :root[data-tv-layout="true"] body #statStrip{display:flex;flex:none;align-items:center;gap:0;padding:7px 14px;min-height:34px;pointer-events:auto}
 :root[data-tv-layout="true"] body #statStrip .stat{display:flex;align-items:baseline;flex:1 1 0;min-width:0;gap:6px;padding:0 10px;background:none;border:0;border-left:1px solid var(--line);box-shadow:none}
 :root[data-tv-layout="true"] body #statStrip .stat:first-of-type{border-left:0;padding-left:0}

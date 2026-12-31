@@ -23,9 +23,10 @@
    DATA: the board's own aircraft feed, searched around the airport rather
    than around this screen, every 8 s. Nothing new to set up.
 
-   OPEN IT: the Airport view button (Glass: in the camera bar; starfield: in
-   the header), A on a keyboard, or ?airport=KDCA in the link, which is also
-   what the page shows while it is open, so the view can be shared. */
+   OPEN IT: Airport in the header's row of views (view-switch.js), A on a
+   keyboard, or ?airport=KDCA in the link, which is also what the page shows
+   while it is open, so the view can be shared. ?airport=near picks one. Which
+   airport it is, and the way to another, is the header's title (#apPick). */
 (function () {
   "use strict";
   var root = document.documentElement;
@@ -68,12 +69,10 @@
     (DATA || []).forEach(function (a) { var d = nm(ll, a); if (d < bd) { bd = d; best = a; } });
     return best && bd <= max ? best : null;
   }
-  /* The followed plane's destination if we know it; else the airport nearest
-     the plane; else the one nearest this screen. */
+  /* The one nearest this screen: "Airport" in the header has to open the same
+     place from every view. Where the flight on Sky's card is going, or came
+     from, is at the top of the list to pick from (fillPicker). */
   function pickAirport() {
-    var s = window.__lastSubject;
-    if (s && s.dIcao && find(s.dIcao)) return find(s.dIcao);
-    if (s && s.posLL) { var n = nearestTo(s.posLL, 40); if (n) return n; }
     var h = here();
     return h ? nearestTo(h, 250) : (DATA && DATA[0]) || null;
   }
@@ -92,15 +91,12 @@
     el.setAttribute("aria-label", "Airport view");
     el.innerHTML =
       '<div id="sgApMap"></div>' +
-      '<div class="ap-top">' +
-        '<button type="button" class="ap-back" title="Back to Sky (Esc)">‹ Sky</button>' +
-        '<div class="ap-title"><b class="ap-code"></b><span class="ap-name"></span><span class="ap-rwy"></span></div>' +
-        '<button type="button" class="ap-cam" hidden>Live camera</button>' +
-        '<select class="ap-pick" aria-label="Choose an airport"></select>' +
-      '</div>' +
       '<aside class="ap-side">' +
         '<button type="button" class="ap-grip" aria-label="Show more" aria-expanded="false"><i></i></button>' +
+        '<p class="ap-name"></p>' +
         '<div class="ap-health"><div class="ap-head"><span class="ap-dot"></span><span class="ap-pill">Checking…</span></div><span class="ap-why"></span>' +
+          '<div class="ap-rwy"></div>' +
+          '<button type="button" class="ap-cam" hidden>Watch the live camera</button>' +
           '<dl class="ap-stats"></dl></div>' +
         '<div class="ap-tabs" role="tablist">' +
           '<button type="button" role="tab" data-tab="traffic" aria-selected="true">Traffic</button>' +
@@ -117,12 +113,10 @@
         '<div class="ap-pane ap-pane-info" hidden></div>' +
       '</aside>';
     document.body.appendChild(el);
-    $(".ap-back", el).addEventListener("click", close);
     // a live camera with the planes marked, where this airport has one (sky-cams.js)
     $(".ap-cam", el).addEventListener("click", function () {
       var c = window.TBCams && window.TBCams.forIcao(ap.icao)[0]; if (c) window.TBCams.open(c, ap);
     });
-    $(".ap-pick", el).addEventListener("change", function () { var a = find(this.value); if (a) show(a); });
     el.addEventListener("click", function (e) {
       var li = e.target.closest && e.target.closest("li[data-hex]");
       if (li) focus(li.getAttribute("data-hex"));
@@ -136,10 +130,11 @@
       if (th) th.parentNode.classList.toggle("open");
     });
     map = L.map("sgApMap", { zoomControl: false, attributionControl: true, fadeAnimation: false, worldCopyJump: true });
-    L.control.zoom({ position: "bottomleft" }).addTo(map);
+    L.control.zoom({ position: "topright" }).addTo(map);
     map.attributionControl.setPrefix(false);
-    map.attributionControl.addAttribution("Runways: OurAirports");
-    try { base = TBBasemap.add(map, dark() ? "dark" : "color", { maxZoom: 19 }); } catch (e) {}
+    map.attributionControl.addAttribution('<a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> \u00a9 <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> \u00a9 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> \u00b7 Runways OurAirports');
+    try { base = TBBasemap.addStreets(map, TBTheme.get(), { maxZoom: 19, credit: false }); } catch (e) {}
+    TBTheme.onChange(function (t) { if (base) base.setTheme(t); if (ap) drawRunways(); });
     rwyLayer = L.layerGroup().addTo(map);
     pathLayer = L.layerGroup().addTo(map);
     termLayer = L.layerGroup().addTo(map);
@@ -162,15 +157,20 @@
     });
     $(".ap-tabs", el).addEventListener("click", function () { setSheet(true); });
   }
-  function dark() { return root.hasAttribute("data-sky-dark") || !root.hasAttribute("data-sky-glass"); }
+  function dark() { return !TBTheme.day(); }
 
   function fillPicker() {
-    var sel = $(".ap-pick", el), h = here() || ap;
-    var list = (DATA || []).slice().sort(function (a, b) { return nm(h, a) - nm(h, b); }).slice(0, 12);
-    if (list.indexOf(ap) < 0) list.unshift(ap);
-    sel.innerHTML = list.map(function (a) {
-      return '<option value="' + a.icao + '"' + (a === ap ? " selected" : "") + ">" + esc(a.iata + " · " + a.name) + "</option>";
-    }).join("");
+    var sel = document.getElementById("apPick"), h = here() || ap;
+    var list = (DATA || []).slice().sort(function (a, b) { return nm(h, a) - nm(h, b); }).slice(0, 12), used = [];
+    var group = function (label, items) {
+      items = items.filter(function (a) { return a && used.indexOf(a) < 0; }); used = used.concat(items);
+      return items.length ? '<optgroup label="' + esc(label) + '">' + items.map(function (a) {
+        return '<option value="' + a.icao + '"' + (a === ap ? " selected" : "") + ">" + esc(a.iata + " \u00b7 " + a.name) + "</option>";
+      }).join("") + "</optgroup>" : "";
+    };
+    var s = window.__lastSubject, cs = s && s.callsign, near = group("Near you", list);
+    sel.innerHTML = (cs ? group(cs + "\u2019s route", [find(s.oIcao), find(s.dIcao)]) : "") + near;
+    if (used.indexOf(ap) < 0) sel.innerHTML = group("Showing", [ap]) + sel.innerHTML;
   }
 
   function drawRunways() {
@@ -230,7 +230,7 @@
     // climbing out close to the field is a departure whichever way it points (it may still be over the runway)
     else if (p.agl != null && p.agl < 6000 && p.d < 4 && p.vr > 300) p.kind = "dep";
     else if (p.agl != null && p.agl < 12000 && p.d < 35 && (adiff(p.trk, toAp) < 40 || p.d < 2.5) && p.vr < 300 && (p.vr < -100 || p.agl < 3000)) p.kind = "arr";
-    else if (p.agl != null && p.agl < 15000 && p.d < 30 && adiff(p.trk, (toAp + 180) % 360) < 60 && p.vr > 200) p.kind = "dep";
+    else if (p.agl != null && p.agl < 15000 && p.d < 30 && adiff(p.trk, (toAp + 180) % 360) < 60 && p.vr > 200 && p.agl > p.d * 250) p.kind = "dep";      // too low for that far out: it left another airport
     else p.kind = "other";
     if (p.kind === "arr") {
       p.eta = p.gs > 60 ? p.d / p.gs * 60 : null;
@@ -270,6 +270,8 @@
       seen[a.hex] = 1;
       if (!o) { o = planes[a.hex] = { p: p, fix: p, fixAt: now, shown: { lat: p.lat, lon: p.lon }, err: null, trail: [] }; addMarker(o); }
       else {
+        // over the threshold the geometry stops working; it is still landing on the runway it was lined up on
+        if (p.kind === "arr" && !p.rwy && o.p.kind === "arr" && p.d < 3) p.rwy = o.p.rwy;
         // a touchdown or a lift-off between two fixes
         if (!firstFix && o.p.kind === "arr" && p.kind === "ground" && p.d < 3) { note("landed", p, o.p.rwy); ops.land.push(Date.now()); }
         if (!firstFix && o.p.ground && !p.ground && p.d < 4) { note("took off", p, p.rwy); ops.off.push(Date.now()); }
@@ -326,7 +328,7 @@
     if (p.kind === "ground") return "on ground";
     if (typeof p.alt !== "number") return "";
     var arrow = p.vr < -300 ? " ↓" : p.vr > 300 ? " ↑" : "";
-    return Math.round(p.alt / 100) * 100 >= 18000 ? "FL" + Math.round(p.alt / 100) + arrow : (Math.round(p.alt / 100) * 100).toLocaleString() + " ft" + arrow;
+    return Math.round(p.alt / 100) * 100 >= 18000 ? "FL" + Math.round(p.alt / 100) + arrow : Math.max(0, Math.round(p.alt / 100) * 100).toLocaleString() + " ft" + arrow;
   }
   function paintMarker(o) {
     var ic = o.m.getElement(); if (!ic) return;
@@ -366,16 +368,14 @@
 
   /* ---- the list --------------------------------------------------------------- */
   function row(p) {
-    var bits = [p.type, altText(p), p.d.toFixed(1) + " nm"];
-    var right = p.kind === "arr"
-      ? (p.eta != null ? (p.eta < 1 ? "now" : Math.round(p.eta) + " min") : "")
-      : "";
+    var arr = p.kind === "arr", bits = [p.type, arr ? altText(p) : "", p.d.toFixed(1) + " nm"];
+    var right = !arr ? altText(p) : p.eta == null ? "" : p.eta < 1 ? "now" : Math.round(p.eta) + " min";
     return '<li data-hex="' + esc(p.hex) + '" class="' + (p.hex === focusHex ? "on" : "") + '">' +
-      '<span class="cs">' + esc(p.cs) + "</span>" +
-      (p.rwy ? '<span class="rw">' + esc(p.rwy) + "</span>" : "") +
-      '<span class="eta">' + esc(right) + "</span>" +
-      '<span class="meta">' + esc(bits.filter(Boolean).join(" · ")) + "</span></li>";
+      '<span class="cs">' + esc(p.cs) + '</span><span class="eta">' + esc(right) + badge(p.rwy) + "</span>" +
+      '<span class="meta">' + esc(bits.filter(Boolean).join(" \u00b7 ")) + "</span></li>";
   }
+  /* In words, and only when known: a bare number in a box, or a dash, told nobody anything. */
+  function badge(rwy) { return rwy ? '<span class="rw">Runway ' + esc(rwy) + "</span>" : ""; }
   function paintList() {
     var all = Object.keys(planes).map(function (h) { return planes[h].p; });
     var arr = all.filter(function (p) { return p.kind === "arr"; }).sort(function (a, b) { return (a.eta == null ? 99 : a.eta) - (b.eta == null ? 99 : b.eta) || a.d - b.d; });
@@ -391,7 +391,7 @@
     L2.hidden = !landed.length;
     $("ol", L2).innerHTML = landed.map(function (x) {
       var t = x.at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-      return '<li><span class="cs">' + esc(x.cs) + '</span><span class="meta">' + esc(x.what + (x.rwy ? " on " + x.rwy : "") + " · " + t) + "</span></li>";
+      return '<li><span class="cs">' + esc(x.cs) + '</span><span class="eta">' + esc(t) + badge(x.rwy) + '</span><span class="meta">' + esc(x.what.charAt(0).toUpperCase() + x.what.slice(1)) + "</span></li>";
     }).join("");
     // runway in use: the one most arrivals are lined up on, then departures
     var count = {}, dcount = {};
@@ -400,9 +400,9 @@
     var top = function (c) { return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }); };
     var land = top(count), off = top(dcount);
     var txt = [];
-    if (land.length) txt.push("Landing " + land.slice(0, 2).join(" & "));
-    if (off.length) txt.push("Departing " + off.slice(0, 2).join(" & "));
-    $(".ap-rwy", el).textContent = txt.join(" · ");
+    var on = function (word, cls, ids) { if (ids.length) txt.push('<span class="' + cls + '">' + word + ids.slice(0, 2).map(function (r) { return "<b>" + esc(r) + "</b>"; }).join("") + "</span>"); };
+    on("Landing on", "arr", land); on("Taking off from", "dep", off);
+    $(".ap-rwy", el).innerHTML = txt.join("");
     drawPath(land.slice(0, 2));
     paintHealth(all, land[0]);
     status(all.length ? "" : "No aircraft within 30 nm of " + ap.iata + " right now.");
@@ -625,16 +625,17 @@
     landed = []; firstFix = true; focusHex = null;
     ops = { opened: Date.now(), land: [], off: [], around: [] }; wx = null; wxAt = 0; info = null;
     termLayer.clearLayers(); poiLayer.clearLayers();
-    $(".ap-code", el).textContent = a.iata;
     var cams = window.TBCams ? window.TBCams.forIcao(a.icao) : [];
     $(".ap-cam", el).hidden = !cams.length;
-    $(".ap-name", el).textContent = a.name;
     $(".ap-rwy", el).textContent = "";
+    $(".ap-name", el).textContent = a.name;
     fillPicker();
     drawRunways(); pathLayer.clearLayers(); pathKey = null;
     status("Looking for aircraft around " + a.iata + "…");
     map.invalidateSize();
     map.setView([a.lat, a.lon], 11, { animate: false });
+    var side = $(".ap-side", el);                 // the field in the middle of what the panel leaves clear
+    map.panBy(innerWidth > 760 ? [-(side.offsetLeft + side.offsetWidth) / 2, 0] : [0, innerHeight * .13], { animate: false });
     setUrl(a.icao);
     clearInterval(poll); fetchOnce(); refreshWx(); poll = setInterval(function () { fetchOnce(); refreshWx(); }, 8000);
     // terminal outlines draw in either tab; the list fills when the tab opens
@@ -647,8 +648,9 @@
       if (!a) return;
       build();
       root.classList.add("sg-airport-on");
+      document.getElementById("vsKick").textContent = "Transit Project / Airport"; document.getElementById("apPick").hidden = false;
+      TBViewSwitch.at("airport");
       el.classList.add("show");
-      try { if (base) base.setTheme(dark() ? "dark" : "color"); } catch (e) {}
       show(a);
       cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
       /* ?cam=<id> (with ?airport=) opens that live camera straight away: the
@@ -664,6 +666,8 @@
     if (!el || !el.classList.contains("show")) return;
     el.classList.remove("show");
     root.classList.remove("sg-airport-on");
+    document.getElementById("vsKick").textContent = "Transit Project / Sky"; document.getElementById("apPick").hidden = true;
+    TBViewSwitch.at("sky");
     clearInterval(poll); cancelAnimationFrame(raf);
     Object.keys(planes).forEach(drop);
     ap = null; setUrl(null);
@@ -671,18 +675,8 @@
   window.TBAirport = { open: open, close: close, isOpen: function () { return !!(el && el.classList.contains("show")); } };
 
   /* ---- the way in ------------------------------------------------------------------ */
-  function button() {
-    if (document.getElementById("sgApBtn")) return;
-    var b = document.createElement("button");
-    b.type = "button"; b.id = "sgApBtn"; b.textContent = document.getElementById("sgCam") ? "Airport" : "Airport view";
-    b.title = "Watch the airport this flight is heading for: runways, arrivals and landings (A)";
-    b.addEventListener("click", function () { open(); });
-    var bar = document.getElementById("sgCam"), gear = document.getElementById("setBtn");
-    if (bar) { var nx = bar.querySelector(".sg-cam-atc"); bar.insertBefore(b, nx || null); }
-    else if (gear) gear.parentNode.insertBefore(b, gear);
-  }
   function boot() {
-    button();
+    document.getElementById("apPick").addEventListener("change", function () { var a = find(this.value); if (a) show(a); });
     addEventListener("keydown", function (e) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       var t = e.target;
@@ -694,7 +688,6 @@
     try { var u = new URLSearchParams(location.search); q = u.get("airport"); qc = u.get("cam"); } catch (e) {}
     if (q) open(q, qc);
   }
-  // after sky-glass.js has built the camera bar
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(boot, 0); });
   else setTimeout(boot, 0);
 })();

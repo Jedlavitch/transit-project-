@@ -912,7 +912,7 @@ header{ box-shadow:inset 0 2px 0 0 var(--accent); }
   display:grid; grid-template-columns:minmax(0,1fr);
   grid-template-rows:auto auto minmax(0,1fr) auto;
 }
-:root[data-style="atlas"] body #app > header    { grid-column:1; grid-row:1;    z-index:6 }
+:root[data-style="atlas"] body #app > .vs-bar    { grid-column:1; grid-row:1;    z-index:6 }
 :root[data-style="atlas"] body #app > #statStrip{ grid-column:1; grid-row:2;    z-index:6 }
 :root[data-style="atlas"] body #app > main      { grid-column:1; grid-row:1/-1; z-index:1; min-height:0 }
 :root[data-style="atlas"] body #app > footer    { grid-column:1; grid-row:4;    z-index:6 }
@@ -920,17 +920,12 @@ header{ box-shadow:inset 0 2px 0 0 var(--accent); }
 /* The chrome floats on the scrim instead of sitting on its own surfaces.
    pointer-events are handed back to the children so the city tabs, the gear
    and the links all still work. */
-:root[data-style="atlas"] body header,
 :root[data-style="atlas"] body #statStrip,
 :root[data-style="atlas"] body footer{
   pointer-events:none; background:none; border:0; box-shadow:none; border-image:none;
 }
-:root[data-style="atlas"] body header > *,
 :root[data-style="atlas"] body #statStrip > *,
 :root[data-style="atlas"] body footer > *{ pointer-events:auto }
-/* text-shadow inherits, and through a transparent text-fill it renders as a
-   grey blur INSIDE the glyph. The scrim carries the wordmark instead. */
-:root[data-style="atlas"] body header .title .t-grad{ text-shadow:none }
 
 /* ---- 3. one cell, map underneath ---------------------------------------- */
 :root[data-style="atlas"] body main{
@@ -1268,7 +1263,7 @@ header{ box-shadow:inset 0 2px 0 0 var(--accent); }
    1/-1 and simply takes the whole grid. */
 :root[data-style="atlas"] body.map-full main > .col:last-child,
 :root[data-style="atlas"] body.map-full main > .col:first-child::after,
-:root[data-style="atlas"] body.map-full #app > header,
+:root[data-style="atlas"] body.map-full #app > .vs-bar,
 :root[data-style="atlas"] body.map-full #app > #statStrip,
 :root[data-style="atlas"] body.map-full #app > footer{ display:none }
 :root[data-style="atlas"] body.map-full #mapFsBtn{ left:26px; bottom:26px }

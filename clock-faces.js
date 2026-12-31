@@ -98,22 +98,22 @@
     ':root{ --clock-scale:1 }',
     ':root[data-clock-size="s"]{ --clock-scale:.78 }',
     ':root[data-clock-size="l"]{ --clock-scale:1.35 }',
-    ':root[data-clock-size="s"] header .clock .time{ font-size:22px }',
-    ':root[data-clock-size="l"] header .clock .time{ font-size:38px }',
+    ':root[data-clock-size="s"] .vs-bar .clock .time{ font-size:15px }',
+    ':root[data-clock-size="l"] .vs-bar .clock .time{ font-size:24px }',
 
     /* Every face is hidden until its own rule shows it, so an unknown value in
        localStorage degrades to the board's plain clock rather than to nothing. */
-    'header .clock .tb-face{ display:none }',
-    ':root:not([data-clock="digital"]) header .clock .time{ display:none }',
-    ':root[data-clock="minimal"] header .clock .meta{ display:none }',
+    '.vs-bar .clock .tb-face{ display:none }',
+    ':root:not([data-clock="digital"]) .vs-bar .clock .time{ display:none }',
+    ':root[data-clock="minimal"] .vs-bar .clock .meta{ display:none }',
 
     /* ANALOG. The face sits beside the meta line rather than above it: stacked,
        a square face plus the two-line meta pushed the 60px clock block past the
        88px header and moved the whole board down. Side by side it is as tall as
        the face alone. */
-    ':root[data-clock="analog"] header .clock{ display:flex; align-items:center;',
+    ':root[data-clock="analog"] .vs-bar .clock{ display:flex; align-items:center;',
     '  justify-content:flex-end; gap:10px; text-align:right }',
-    ':root[data-clock="analog"] header .clock .tb-face-analog{ display:block;',
+    ':root[data-clock="analog"] .vs-bar .clock .tb-face-analog{ display:block;',
     '  width:calc(46px * var(--clock-scale)); height:calc(46px * var(--clock-scale));',
     '  flex:0 0 auto }',
     /* Stroke and fill as CSS, not SVG attributes -- attributes cannot read a
@@ -130,7 +130,7 @@
        and a tile turning over every second on a wall display is movement in
        the corner of the eye all day -- the same reason the seconds come off
        the Minimal face. */
-    ':root[data-clock="flip"] header .clock .tb-face-flip{ display:flex;',
+    ':root[data-clock="flip"] .vs-bar .clock .tb-face-flip{ display:flex;',
     '  align-items:center; justify-content:flex-end; gap:3px }',
     '.tb-flap{ position:relative; overflow:hidden; border-radius:2px;',
     '  width:calc(21px * var(--clock-scale)); height:calc(30px * var(--clock-scale));',
@@ -152,7 +152,7 @@
     '  color:var(--muted,#8fa0bd); letter-spacing:.08em; margin-left:3px }',
 
     /* MINIMAL. Hours and minutes, nothing under it. */
-    ':root[data-clock="minimal"] header .clock .tb-face-minimal{ display:block;',
+    ':root[data-clock="minimal"] .vs-bar .clock .tb-face-minimal{ display:block;',
     '  font-family:var(--mono,monospace); font-weight:700; line-height:1;',
     '  font-variant-numeric:tabular-nums; letter-spacing:-.02em;',
     '  font-size:calc(42px * var(--clock-scale)); color:var(--text,#eef3ff) }',
@@ -160,7 +160,7 @@
     '  letter-spacing:.08em; margin-left:.28em; vertical-align:.28em }',
 
     /* WORDS. */
-    ':root[data-clock="words"] header .clock .tb-face-words{ display:block;',
+    ':root[data-clock="words"] .vs-bar .clock .tb-face-words{ display:block;',
     '  font-size:calc(20px * var(--clock-scale)); line-height:1.15; font-weight:600;',
     '  color:var(--text,#eef3ff); max-width:15em; margin-left:auto }',
     '.tb-face-words .half{ color:var(--muted,#8fa0bd); font-weight:400 }'

@@ -248,12 +248,12 @@
      element nothing else on the page owns, which no repaint can quietly erase.
      It sits one line above that credit rather than beside it, so the two stack
      instead of colliding on boards that show both. */
-  function creditSource() {
+  function creditSource(text) {
     try {
       if (document.getElementById("tbMapCredit")) return;
       var d = document.createElement("div");
       d.id = "tbMapCredit";
-      d.textContent = "Map Esri, HERE, Garmin, \u00a9 OpenStreetMap";
+      d.textContent = text || "Map Esri, HERE, Garmin, \u00a9 OpenStreetMap";
       d.style.cssText = "position:fixed;left:8px;bottom:17px;z-index:900;opacity:.6;" +
         "font:600 10px/1.2 system-ui,-apple-system,sans-serif;color:#9fb4c7;" +
         "pointer-events:none;letter-spacing:.02em";
@@ -261,10 +261,62 @@
     } catch (_) {}
   }
 
+  /* ---- the street map --------------------------------------------------------
+     The vector map the city boards and the live plane and train maps draw
+     (transit-map.js, plane-map.js), for the pages where a Leaflet map IS the
+     page: Sky and its airport view. "day" is the light map; anything else the
+     dark one, with the same sea and land as the plane map. Shop names, road
+     shields and one-way arrows are left out: from the air they are clutter.
+
+     opts.ready, if given, holds the map back until it returns true.
+
+     Falls back to the raster maps above when the vector one cannot run (no
+     WebGL 2, an older TV) or does not load, and goes straight to them on the
+     low-effects devices keepalive.js marks. */
+  var streets = null;
+  function streetCode() {
+    if (!streets) {
+      var at = function (p) { return new URL(p, document.baseURI).href; };
+      streets = Promise.all([import(at("vendor/maplibre/maplibre-gl.mjs")), import(at("vendor/maplibre/leaflet-maplibre-gl.mjs"))])
+        .then(function (m) { m[0].setWorkerUrl(at("vendor/maplibre/maplibre-gl-worker.mjs")); return m[1]; });
+      streets.catch(function () { streets = null; });
+    }
+    return streets;
+  }
+  function streetStyle(day) {
+    return fetch("map-data/streets-" + (day ? "light" : "dark") + ".json").then(function (r) { if (!r.ok) throw new Error("map style " + r.status); return r.json(); }).then(function (s) {
+      s.layers = s.layers.filter(function (l) { return !/^highway[_-](name|shield)|^road_(oneway|one_way|shield)|^poi_|^airport$|^building/.test(l.id); });
+      if (!day) s.layers.forEach(function (l) {
+        if (l.id === "water") l.paint["fill-color"] = "#13233a"; else if (l.id === "waterway") l.paint["line-color"] = "#13233a"; else if (l.id === "background") l.paint["background-color"] = "#0b0f16";
+      });
+      return s;
+    });
+  }
+  function addStreets(map, theme, opts) {
+    var layer = null, raster = null, turn = 0, day = theme === "day";
+    function plain() { if (!raster) { raster = add(map, day ? "day" : "dark", opts); if (layer) { map.removeLayer(layer); layer = null; } } }
+    function draw() {
+      var mine = ++turn, gl2 = false;
+      if (opts && opts.ready && !opts.ready()) { setTimeout(function () { if (mine === turn) draw(); }, 500); return; }
+      if (raster) { raster.setTheme(day ? "day" : "dark"); return; }
+      try { gl2 = !!document.createElement("canvas").getContext("webgl2"); } catch (e) {}
+      if (!gl2 || document.documentElement.classList.contains("tb-lowfx")) { plain(); return; }
+      Promise.all([streetCode(), streetStyle(day)]).then(function (r) {
+        if (mine !== turn || raster) return;
+        if (layer) { layer.getMaplibreMap().setStyle(r[1]); return; }
+        if (!map.getPane("tbStreets")) map.createPane("tbStreets").style.zIndex = 186;
+        layer = r[0].maplibreGL({ style: r[1], pane: "tbStreets", interactive: false, attributionControl: false, padding: .15, maxPitch: 0, renderWorldCopies: true }).addTo(map);
+        if (!opts || opts.credit !== false) creditSource("Map OpenFreeMap, \u00a9 OpenMapTiles, data from OpenStreetMap");
+      }).catch(function (e) { console.warn("Street map unavailable, using the raster one.", e); if (mine === turn) plain(); });
+    }
+    draw();
+    return { setTheme: function (t) { if (day === (t === "day")) return; day = !day; draw(); } };
+  }
+
   /* For the small single-theme maps (the Spotter map, the Grand Tour, the
      night board's mini map) that only ever show the dark canvas and have no
      theme switch to wire up. */
   function addDark(map, opts) { return add(map, "dark", opts); }
 
-  global.TBBasemap = { add: add, addDark: addDark, SETS: SETS };
+  global.TBBasemap = { add: add, addDark: addDark, addStreets: addStreets, SETS: SETS };
 })(window);

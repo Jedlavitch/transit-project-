@@ -58,20 +58,21 @@
     paint(k, wall, still) {
       const w = this.box.clientWidth, h = this.box.clientHeight, c = this.base, W = Math.round(w * k), H = Math.round(h * k);
       if (c.width !== W || c.height !== H) { c.width = W; c.height = H; c.style.width = w + "px"; c.style.height = h + "px"; }
-      const g = c.getContext("2d"); g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = "#07110f"; g.fillRect(0, 0, w, h); if (!this.city) return;
+      const g = c.getContext("2d"); g.setTransform(k, 0, 0, k, 0, 0); const day = !!window.TBTheme && TBTheme.day(), P = day ? { bg: "#EEF3F1", sweep: "#00A78F", ring: "#B9CFC8", text: "#4C6E65", rwy: "#1F5D50", code: "#143D34" } : { bg: "#07110f", sweep: "#2fe0b0", ring: "#1d4a40", text: "#4f9583", rwy: "#a9f0dc", code: "#b9efe0" };
+      g.fillStyle = P.bg; g.fillRect(0, 0, w, h); if (!this.city) return;
       const o = this.project([this.city.lon, this.city.lat]), nm = this.world() / (360 * 60 * Math.cos(this.city.lat * RAD)), R = 40 * nm;
       if (!still) {                                                    // the sweep, as thin wedges: conic gradients are too new for these devices
-        const a = wall / 9000 * 2 * Math.PI % (2 * Math.PI) - Math.PI / 2; g.fillStyle = "#2fe0b0";
+        const a = wall / 9000 * 2 * Math.PI % (2 * Math.PI) - Math.PI / 2; g.fillStyle = P.sweep;
         for (let i = 0; i < 26; i++) { g.globalAlpha = .15 * Math.pow(1 - i / 26, 2); g.beginPath(); g.moveTo(o.x, o.y); g.arc(o.x, o.y, R, a - (i + 1) * .034, a - i * .034 + .002); g.fill(); }
       }
-      g.globalAlpha = 1; g.strokeStyle = "#1d4a40"; g.lineWidth = 1; g.font = "11px system-ui, sans-serif"; g.fillStyle = "#4f9583"; g.textAlign = "center"; g.textBaseline = "bottom";
+      g.globalAlpha = 1; g.strokeStyle = P.ring; g.lineWidth = 1; g.font = "11px 'IBM Plex Sans', system-ui, sans-serif"; g.fillStyle = P.text; g.textAlign = "center"; g.textBaseline = "bottom";
       [10, 20, 30, 40].forEach(n => { g.beginPath(); g.arc(o.x, o.y, n * nm, 0, 7); g.stroke(); g.fillText(n + " nm", o.x, o.y - n * nm - 3); });
       g.beginPath(); for (let i = 0; i < 12; i++) { const s = Math.sin(i * Math.PI / 6), q = Math.cos(i * Math.PI / 6); g.moveTo(o.x + s * R, o.y - q * R); g.lineTo(o.x + s * R * (i % 3 ? .96 : .1), o.y - q * R * (i % 3 ? .96 : .1)); } g.stroke();
-      g.strokeStyle = "#a9f0dc"; g.lineWidth = this.z < 9 ? 2 : this.z < 12 ? 3 : 7; g.textBaseline = "top"; g.font = "600 12px system-ui, sans-serif";
+      g.strokeStyle = P.rwy; g.lineWidth = this.z < 9 ? 2 : this.z < 12 ? 3 : 7; g.textBaseline = "top"; g.font = "600 12px 'IBM Plex Sans', system-ui, sans-serif";
       this.airports.forEach(a => {
         const p = this.project([a.lon, a.lat]); if (p.x < -80 || p.y < -80 || p.x > w + 80 || p.y > h + 80) return;
         g.beginPath(); a.rwy.forEach(r => { const q = this.project([r.a[1], r.a[0]]), s = this.project([r.b[1], r.b[0]]); g.moveTo(q.x, q.y); g.lineTo(s.x, s.y); }); g.stroke();
-        g.fillStyle = "#b9efe0"; g.fillText(a.iata, p.x, p.y + 11 + Math.max(0, this.z - 9) * 5);
+        g.fillStyle = P.code; g.fillText(a.iata, p.x, p.y + 11 + Math.max(0, this.z - 9) * 5);
       });
     }
   }

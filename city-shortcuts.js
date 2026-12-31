@@ -196,8 +196,8 @@
     say(kept ? name + " saved for " + profile.name + "." : name + " saved for this visit. Browser storage is unavailable.");
   }
   function init() {
-    var header = document.querySelector("#app > header");
-    if (!header || document.getElementById("cityToolkit")) return;
+    var tools = document.getElementById("tbTools");   // the More menu (board-home.js)
+    if (!tools || document.getElementById("cityToolkit")) return;
     launcher = document.createElement("button");
     launcher.type = "button"; launcher.id = "cityToolkitBtn";
     launcher.className = "ct-launch"; launcher.innerHTML = icon() + '<span>City tools</span>';
@@ -205,7 +205,7 @@
     launcher.setAttribute("aria-label", "City toolkit for " + profile.name);
     launcher.setAttribute("aria-haspopup", "dialog"); launcher.setAttribute("aria-expanded", "false");
     launcher.setAttribute("aria-controls", "cityToolkit");
-    header.insertBefore(launcher, document.getElementById("settingsBtn") || header.lastElementChild);
+    tools.insertBefore(launcher, tools.firstChild);
 
     overlay = document.createElement("div"); overlay.id = "cityToolkit"; overlay.className = "ct-overlay"; overlay.hidden = true;
     overlay.innerHTML = '<section class="ct-panel" role="dialog" aria-modal="true" aria-labelledby="ctTitle" aria-describedby="ctSubtitle">' +

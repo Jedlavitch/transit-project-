@@ -189,18 +189,6 @@
         "{display:flex;flex-wrap:wrap;margin:0;justify-content:flex-end;max-width:322px;gap:7px}",
       "#setup.tbset .set-group.wide{grid-column:auto}",
 
-      /* ---- the gear itself ---------------------------------------------
-         It was a plain bordered square identical to the two buttons beside
-         it, so the one control that opens everything read as the least
-         important. Accent fill, and the word next to the glyph. */
-      "#settingsBtn{background:var(--accent,#4f8cff)!important;border-color:var(--accent,#4f8cff)!important;" +
-        "color:#fff!important;font-weight:700;display:inline-flex;align-items:center;gap:7px;" +
-        "padding:8px 14px!important;box-shadow:0 2px 10px rgba(0,0,0,.28)}",
-      "#settingsBtn::after{content:'Settings';font-size:12.5px;letter-spacing:.01em}",
-      "#settingsBtn:hover,#settingsBtn:focus-visible{filter:brightness(1.12);" +
-        "border-color:var(--accent,#4f8cff)!important;color:#fff!important}",
-      "@media (max-width:720px){#settingsBtn::after{display:none}}",
-
       /* Flat mode: build the card the panel never had. max-width must be set
          explicitly — the boards cap .panel at 460/480px, which is too narrow
          for a label-and-control row. */
@@ -1076,9 +1064,11 @@
   var last = -1;
   function measure() {
     if (!on()) { if (last !== -1) { root.style.removeProperty("--tb-glass-top"); last = -1; } return; }
-    var h = document.querySelector("#app > header");
+    var h = document.getElementById("tbBar");
     var s = document.getElementById("statStrip");
-    var top = (h ? h.offsetHeight : 0) + (s && s.offsetParent ? s.offsetHeight : 0);
+    // The bar undoes #app's zoom (board-home.css), so its height is converted back.
+    var zoom = parseFloat(getComputedStyle(document.getElementById("app")).zoom) || 1;
+    var top = Math.round((h && h.offsetParent ? h.getBoundingClientRect().height / zoom : 0) + (s && s.offsetParent ? s.offsetHeight : 0));
     if (top === last) return;
     last = top;
     root.style.setProperty("--tb-glass-top", top + "px");
@@ -1091,10 +1081,9 @@
 
   /* Glass has no footer bar. Its contents move to places that cover
      neither the map nor the boxes, and move back when Glass is turned off:
-       logo            → right end of the "Departures & details" heading
        live status     → under the clock, inside its pill
        aircraft credit → the map's own attribution corner (with the OSM credit)
-       non-affiliation → the bottom of Settings, and the logo's hover text */
+       non-affiliation → the bottom of Settings */
   var moved = [];   // {el, home, next}
   function park(el, dest, atStart) {
     if (!el || !dest) return;
@@ -1113,15 +1102,12 @@
       if (ac && creditText) { ac.removeAttribution(creditText); creditText = null; }
       return;
     }
-    var logo = document.querySelector(".homelink");
     var heading = document.querySelector(".tb-departure-heading");
     park(document.querySelector(".sb-bar .sb-controls"), heading);
-    park(logo, heading);
     var stat = document.querySelector(".sb-status"), cust = document.querySelector(".sb-customize");
     if (stat && cust) cust.title = stat.textContent + " — choose which boxes show";
     var sp = document.querySelector("#app > footer .sp") || (moved.filter(function (m) { return m.el.classList && m.el.classList.contains("sp"); })[0] || {}).el;
-    if (logo && sp) logo.title = "Transit Project — all cities. " + sp.textContent.trim();
-    var clock = document.querySelector("#app > header .clock");
+    var clock = document.querySelector("#tbBar .clock");
     if (clock) {
       var row = clock.querySelector(".tb-glass-status");
       if (!row) { row = document.createElement("div"); row.className = "tb-glass-status"; clock.appendChild(row); }
@@ -1135,7 +1121,7 @@
       if (!about) { about = document.createElement("div"); about.id = "tbGlassAbout"; host.appendChild(about); }
       park(sp, about);
     }
-    var foot = document.querySelector("#app > footer"), cityName = document.querySelector(".tb-board-city");
+    var foot = document.querySelector("#app > footer"), cityName = document.querySelector("#tbBar .city-picker option:checked");
     if (foot && cityName) foot.setAttribute("data-city", cityName.textContent.trim().toUpperCase());
     var credit = document.getElementById("tbAdsbCredit");
     if (ac && credit && !creditText) { creditText = credit.textContent.trim(); if (creditText) ac.addAttribution(creditText); }
@@ -1146,7 +1132,7 @@
   var tries = 0;
   var settle = setInterval(function () { placeChrome(); if (++tries > 20) clearInterval(settle); }, 500);
 
-  /* The one-click "hide info" button, injected beside Settings, and H. */
+  /* The one-click "hide info" button, injected into the More menu, and H. */
   try { if (localStorage.getItem("tb.glassBare") === "1") root.classList.add("tb-glass-bare"); } catch (e) {}
   function setBare(bare) {
     root.classList.toggle("tb-glass-bare", bare);
@@ -1164,7 +1150,7 @@
     if (!gear || document.getElementById("tbGlassHideBtn")) return;
     var b = document.createElement("button");
     b.type = "button"; b.id = "tbGlassHideBtn";
-    gear.parentNode.insertBefore(b, gear);
+    (document.getElementById("tbTools") || gear.parentNode).appendChild(b);
     b.addEventListener("click", function () { setBare(!root.classList.contains("tb-glass-bare")); });
     setBare(root.classList.contains("tb-glass-bare"));
   }
@@ -1216,7 +1202,7 @@
     measure();
     if (window.ResizeObserver) {
       var ro = new ResizeObserver(measure);
-      var h = document.querySelector("#app > header"), s = document.getElementById("statStrip");
+      var h = document.getElementById("tbBar"), s = document.getElementById("statStrip");
       if (h) ro.observe(h);
       if (s) ro.observe(s);
     } else {

@@ -64,6 +64,13 @@
     EJA: ["NetJets", "#A89878", "private"], NJE: ["NetJets", "#A89878", "private"], LXJ: ["Flexjet", "#B87A5A", "private"], XOJ: ["XO", "#8A98B0", "private"]
   };
   const FOR = { JIA: "AAL", PDT: "AAL", AWI: "AAL", ENY: "AAL", EDV: "DAL", GJS: "UAL", UCA: "UAL", QXE: "ASA", JZA: "ACA", EJU: "EZY", EZS: "EZY", BRX: "RYR", WUK: "WZZ", DLA: "DLH", CLH: "DLH", LPE: "LAN" };
+  /* What is painted over the map, for a dark map and a light one (TBTheme, view-switch.js). */
+  const INKS = {
+    dark: { halo: "rgba(8,13,21,.92)", rim: "rgba(255,255,255,.75)", blade: "rgba(244,247,255,.85)", mark: "#fff", line: "#e6efff", stalk: "#cfe0ff", tag: "rgba(18,20,25,.82)", ink: "#f7f8fa", soft: "#b4bbc6",
+      side: "rgba(15,17,21,.95)", rule: "#2c3038", ground: "#7d8591", code: "#dbe8ff", codeHalo: "#0e1621", late: "#ffc46b", rwy: "#9db4d6", shade: .42 },
+    light: { halo: "rgba(255,255,255,.95)", rim: "rgba(17,19,24,.62)", blade: "rgba(17,19,24,.7)", mark: "#111318", line: "#111318", stalk: "#3a414d", tag: "rgba(255,255,255,.9)", ink: "#111318", soft: "#4d5461",
+      side: "rgba(255,255,255,.96)", rule: "#d6dae0", ground: "#8b929e", code: "#111318", codeHalo: "#ffffff", late: "#a14f00", rwy: "#4a5362", shade: .2 } };
+  const light = () => !!window.TBTheme && TBTheme.day(); let C = INKS[light() ? "light" : "dark"];
   const KINDS = { other: ["Other airlines", "#8FA3BD"], private: ["Private", "#C7B08A"], heli: ["Helicopters", "#7FD6A0"], military: ["Military", "#9DB06A"], ground: ["On the ground", "#6F8096"] };
   const SECTIONS = [["airline", "Airlines"], ["cargo", "Cargo"], ["misc", "Everything else"]];
   const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
@@ -347,7 +354,7 @@
   const delaysAt = code => faa[String(code || "").toUpperCase()] || [];
   const delayHTML = (code, name) => delaysAt(code).slice(0, 2).map(e => '<p class="pl-delay' + (e.severity === "major" ? " major" : "") + '"><b>' + esc(name || code) + "</b> " + esc(e.text) + "</p>").join("");
   function paintDelays() {                                                       // late airports are amber on the map
-    const late = Object.keys(faa); try { if (map && !map.lite && map.getLayer("airports")) map.setPaintProperty("airports", "text-color", late.length ? ["match", ["get", "code"], late, "#ffc46b", "#dbe8ff"] : "#dbe8ff"); } catch (_) {}
+    const late = Object.keys(faa); try { if (map && !map.lite && map.getLayer("airports")) map.setPaintProperty("airports", "text-color", late.length ? ["match", ["get", "code"], late, C.late, C.code] : C.code); } catch (_) {}
   }
 
   /* ---------- airports -------------------------------------------------------- */
@@ -406,6 +413,7 @@
     }
     map = new TBPlaneRadar($("#map"), { center: at, zoom: z }); wire();
   }
+  let drawnDay = null;
   async function streetMap(center, zoom) {
     /* Only time spent on screen counts. In a background tab the map cannot draw,
        so a plain timer would run out there and leave the radar up for no reason. */
@@ -413,10 +421,11 @@
       let done = false; const end = () => { done = true; }; p.then(end, end);
       return Promise.race([p, new Promise((_, no) => { let spent = 0, last = performance.now(); requestAnimationFrame(function f(t) { if (done) return; spent += clamp(t - last, 0, 250); last = t; spent > ms ? no(new Error(what)) : requestAnimationFrame(f); }); })]);
     };
-    const [gl, style] = await limit(Promise.all([import(new URL("vendor/maplibre/maplibre-gl.mjs", document.baseURI).href), json("map-data/streets-dark.json")]), 25000, "map code did not load");
+    const day = drawnDay = light(); C = INKS[day ? "light" : "dark"];
+    const [gl, style] = await limit(Promise.all([import(new URL("vendor/maplibre/maplibre-gl.mjs", document.baseURI).href), json("map-data/streets-" + (day ? "light" : "dark") + ".json")]), 25000, "map code did not load");
     /* From the air the coastline is the landmark and road numbers are clutter. */
-    style.layers = style.layers.filter(l => !/^highway_name|^road_oneway/.test(l.id));
-    style.layers.forEach(l => { if (l.id === "water") l.paint["fill-color"] = "#13233a"; else if (l.id === "background") l.paint["background-color"] = "#0b0f16"; else if (l.id === "waterway") l.paint["line-color"] = "#13233a"; });
+    style.layers = style.layers.filter(l => !/^highway[_-](name|shield)|^road_(oneway|one_way|shield)|^poi_|^airport$|^building/.test(l.id));
+    if (!day) style.layers.forEach(l => { if (l.id === "water") l.paint["fill-color"] = "#13233a"; else if (l.id === "background") l.paint["background-color"] = "#0b0f16"; else if (l.id === "waterway") l.paint["line-color"] = "#13233a"; });
     gl.setWorkerUrl(new URL("vendor/maplibre/maplibre-gl-worker.mjs", document.baseURI).href);
     map = new gl.Map({ container: "map", style, center, zoom, minZoom: 2, maxZoom: 17, maxPitch: 65, attributionControl: false, fadeDuration: 0 });
     const m = map; let failed = null;
@@ -437,7 +446,7 @@
     if (!rainOn) { drop(); return; } if (!again && m.getLayer("rain0")) return;
     try {
       const j = await (await fetch("https://api.rainviewer.com/public/weather-maps.json")).json(), past = j.radar.past.slice(-RAIN); if (map !== m || !rainOn) return;
-      drop(); rainAt = Date.now(); const before = (m.getStyle().layers.find(l => /^place_|^runways/.test(l.id)) || {}).id;
+      drop(); rainAt = Date.now(); const before = (m.getStyle().layers.find(l => /^place_|^label_|^runways/.test(l.id)) || {}).id;
       past.forEach((f, i) => {
         if ((S.slow || still.matches) && i < past.length - 1) return;
         m.addSource("rain" + i, { type: "raster", tiles: [j.host + f.path + "/512/{z}/{x}/{y}/2/1_1.png"], tileSize: 512, maxzoom: 6, attribution: '<a href="https://www.rainviewer.com/">RainViewer</a>' });
@@ -458,9 +467,9 @@
   const scaled = (v, k) => typeof v === "number" ? v * k : Array.isArray(v) ? (v[0] === "interpolate" ? v.map((x, i) => i > 3 && i % 2 === 0 ? scaled(x, k) : x) : v[0] === "step" ? v.map((x, i) => i > 1 && i % 2 === 0 ? scaled(x, k) : x) : v) : v && v.stops ? Object.assign({}, v, { stops: v.stops.map(q => [q[0], scaled(q[1], k)]) }) : v;
   function names() {
     if (!map || map.lite || !canvas) return; const k = S.text ? S.text / 15 : 1;
-    if (!plain) { if (!S.text) return; plain = {}; map.getStyle().layers.forEach(l => { if (/^place_|^airports$|^water_name/.test(l.id)) plain[l.id] = (l.layout || {})["text-size"] || 16; }); }
+    if (!plain) { if (!S.text) return; plain = {}; map.getStyle().layers.forEach(l => { if (/^place_|^label_|^airports$|^water_name/.test(l.id)) plain[l.id] = (l.layout || {})["text-size"] || 16; }); }
     Object.keys(plain).forEach(id => {
-      if (!map.getLayer(id)) return; const minor = /^place_(other|suburb|village|town)$/.test(id);
+      if (!map.getLayer(id)) return; const minor = /^(place|label)_(other|suburb|village|town)$/.test(id);
       map.setLayoutProperty(id, "visibility", S.text && minor || id === "airports" && S.journey ? "none" : "visible"); if (!minor) map.setLayoutProperty(id, "text-size", scaled(plain[id], id === "airports" ? k * 1.1 : k));
     });
   }
@@ -477,6 +486,12 @@
       await makeMap([c.lng, c.lat], z); dress(); wanted = map.lite ? "radar" : "streets"; paintLook();
     });
   }
+  /* Light and dark are two different street maps, so the map is drawn again, where it was. */
+  if (window.TBTheme) TBTheme.onChange(() => { C = INKS[light() ? "light" : "dark"]; inTurn(async () => {
+    if (!map || map.lite || drawnDay === light()) return; const c = map.getCenter(), z = map.getZoom(), bearing = map.getBearing(), pitch = map.getPitch();
+    try { map.remove(); } catch (_) {} $("#map").innerHTML = ""; map = canvas = null; drawn = [];
+    await makeMap([c.lng, c.lat], z); if (!map.lite) map.jumpTo({ bearing, pitch }); dress();
+  }); });
   let wanted = new URLSearchParams(location.search).get("look") || store.get("tb.planes.look") || "streets";
   function paintLook() { document.querySelectorAll("[data-look]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.look === wanted))); }
   function layAirports() {
@@ -487,9 +502,9 @@
     const P = fc(AIRPORTS.map(a => ({ type: "Feature", properties: { code: a.iata, name: a.name }, geometry: { type: "Point", coordinates: [a.lon, a.lat] } })));
     if (map.getSource("runways")) return;
     map.addSource("runways", { type: "geojson", data: L }); map.addSource("airports", { type: "geojson", data: P });
-    map.addLayer({ id: "runways", type: "line", source: "runways", layout: { "line-cap": "butt" }, paint: { "line-color": "#9db4d6", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 1.4, 11, 3, 14, 9, 16, 22], "line-opacity": .85 } });
+    map.addLayer({ id: "runways", type: "line", source: "runways", layout: { "line-cap": "butt" }, paint: { "line-color": C.rwy, "line-width": ["interpolate", ["linear"], ["zoom"], 7, 1.4, 11, 3, 14, 9, 16, 22], "line-opacity": .85 } });
     map.addLayer({ id: "airports", type: "symbol", source: "airports", layout: { "text-field": ["get", "code"], "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 7, 11, 11, 15], "text-anchor": "top", "text-offset": [0, .9], "text-allow-overlap": true },
-      paint: { "text-color": "#dbe8ff", "text-halo-color": "#0e1621", "text-halo-width": 1.6 } });
+      paint: { "text-color": C.code, "text-halo-color": C.codeHalo, "text-halo-width": 1.6 } });
   }
 
   /* ---------- drawing ------------------------------------------------------ */
@@ -563,21 +578,21 @@
 
     const place = (x, X, Y, f) => { ctx.save(); ctx.translate(X, Y); ctx.scale(1, flat); ctx.rotate((x.hdg - turned) * RAD); ctx.scale(x.s * (1 - .3 * Math.abs(x.p.bank || 0)), x.s); f(); ctx.restore(); };
     ctx.fillStyle = "#04070c";                                                     // shadow on the ground, further off the higher it is
-    drawn.forEach(x => { if (x.ground || x.dim) return; const o = 2 + x.up * 13 * s0; ctx.globalAlpha = .42 * x.alpha * (1 - x.up * .35); place(x, x.g.x + (pitch > 5 ? 0 : o * .7), x.g.y + (pitch > 5 ? 0 : o), () => ctx.fill(SHAPE[x.p.shape])); });
-    if (pitch > 15) { ctx.strokeStyle = "#cfe0ff"; ctx.lineWidth = 1; drawn.forEach(x => { if (x.up * lift < 12 || x.dim) return; ctx.globalAlpha = (x.sel ? .6 : .22) * x.alpha; ctx.beginPath(); ctx.moveTo(x.g.x, x.g.y); ctx.lineTo(x.x, x.y); ctx.stroke(); }); }
+    drawn.forEach(x => { if (x.ground || x.dim) return; const o = 2 + x.up * 13 * s0; ctx.globalAlpha = C.shade * x.alpha * (1 - x.up * .35); place(x, x.g.x + (pitch > 5 ? 0 : o * .7), x.g.y + (pitch > 5 ? 0 : o), () => ctx.fill(SHAPE[x.p.shape])); });
+    if (pitch > 15) { ctx.strokeStyle = C.stalk; ctx.lineWidth = 1; drawn.forEach(x => { if (x.up * lift < 12 || x.dim) return; ctx.globalAlpha = (x.sel ? .6 : .22) * x.alpha; ctx.beginPath(); ctx.moveTo(x.g.x, x.g.y); ctx.lineTo(x.x, x.y); ctx.stroke(); }); }
     drawn.forEach(x => {
       ctx.globalAlpha = x.alpha * (x.dim ? .38 : x.ground ? .75 : 1);
       place(x, x.x, x.y, () => {
-        const P = SHAPE[x.p.shape]; ctx.lineWidth = 3.4 / Math.max(.8, x.s); ctx.strokeStyle = "rgba(8,13,21,.92)"; ctx.stroke(P);
-        ctx.fillStyle = x.ground ? KINDS.ground[1] : x.p.team.fill; ctx.fill(P); ctx.lineWidth = .9; ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.stroke(P);
-        if (x.p.shape === "heli" && !x.ground) { const a = still.matches ? .6 : wall / 45; ctx.lineWidth = 1.3; ctx.strokeStyle = "rgba(244,247,255,.85)"; ctx.beginPath(); for (let i = 0; i < 2; i++) { const c = Math.cos(a + i * Math.PI / 2) * 11, s = Math.sin(a + i * Math.PI / 2) * 11; ctx.moveTo(-c, -s - 2.5); ctx.lineTo(c, s - 2.5); } ctx.stroke(); }
+        const P = SHAPE[x.p.shape]; ctx.lineWidth = 3.4 / Math.max(.8, x.s); ctx.strokeStyle = C.halo; ctx.stroke(P);
+        ctx.fillStyle = x.ground ? KINDS.ground[1] : x.p.team.fill; ctx.fill(P); ctx.lineWidth = .9; ctx.strokeStyle = C.rim; ctx.stroke(P);
+        if (x.p.shape === "heli" && !x.ground) { const a = still.matches ? .6 : wall / 45; ctx.lineWidth = 1.3; ctx.strokeStyle = C.blade; ctx.beginPath(); for (let i = 0; i < 2; i++) { const c = Math.cos(a + i * Math.PI / 2) * 11, s = Math.sin(a + i * Math.PI / 2) * 11; ctx.moveTo(-c, -s - 2.5); ctx.lineTo(c, s - 2.5); } ctx.stroke(); }
         else if (z > 8.6 && !x.ground && !x.dim && !still.matches) {               // the white strobes: two quick flashes a second or so apart
           const b = (wall + x.p.seed * 7) % 1400; if (b < 70 || b > 170 && b < 230) { ctx.fillStyle = "#fff"; ctx.beginPath(); const wing = x.p.shape === "prop" ? -3.2 : 3.6; ctx.arc(-12, wing, 1.9, 0, 7); ctx.arc(12, wing, 1.9, 0, 7); ctx.fill(); }
         }
       });
     });
     ctx.globalAlpha = 1;
-    { const x = drawn.find(q => q.sel); if (x) { const r = 15 * x.s + 8, beat = still.matches ? 0 : wall % 2400 / 2400; ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(2, S.text * .12); ctx.beginPath(); ctx.arc(x.x, x.y, r, 0, 7); ctx.stroke(); if (beat) { ctx.globalAlpha = .5 * (1 - beat); ctx.beginPath(); ctx.arc(x.x, x.y, r + 22 * beat, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } } }
+    { const x = drawn.find(q => q.sel); if (x) { const r = 15 * x.s + 8, beat = still.matches ? 0 : wall % 2400 / 2400; ctx.strokeStyle = C.mark; ctx.lineWidth = Math.max(2, S.text * .12); ctx.beginPath(); ctx.arc(x.x, x.y, r, 0, 7); ctx.stroke(); if (beat) { ctx.globalAlpha = .5 * (1 - beat); ctx.beginPath(); ctx.arc(x.x, x.y, r + 22 * beat, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; } } }
     S.side += ((S.sideOn ? 1 : 0) - S.side) * .06; if (S.side < .004) S.side = 0;
     if (S.text) bigLabels(z, h); else labels(z);
     if (S.side) sideView(w, h, wall);
@@ -600,29 +615,29 @@
   function journey(pt) {
     const p = S.journey, q = S.trip; if (!p.shown || !q) return; const u = S.text || 14, lw = Math.max(3, u * .22);
     const line = pts => { ctx.beginPath(); pts.forEach((c, i) => { const g = pt(c[0], c[1]); i ? ctx.lineTo(g.x, g.y) : ctx.moveTo(g.x, g.y); }); ctx.stroke(); };
-    ctx.save(); ctx.strokeStyle = "rgba(8,13,21,.8)"; ctx.lineWidth = lw * 2.2; const done = arc(q.o, p.shown, 48), togo = arc(p.shown, q.d, 48); line(done); ctx.strokeStyle = p.team.fill; ctx.lineWidth = lw; line(done);
-    ctx.strokeStyle = "#e6efff"; ctx.globalAlpha = .8; ctx.setLineDash([1, lw * 2.6]); ctx.lineDashOffset = still.matches ? 0 : -(performance.now() / 45 % (lw * 2.6 + 1)); line(togo); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    ctx.font = "650 " + u * 1.1 + "px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.lineWidth = u * .28; ctx.strokeStyle = "rgba(8,13,21,.9)";
+    ctx.save(); ctx.strokeStyle = C.halo; ctx.lineWidth = lw * 2.2; const done = arc(q.o, p.shown, 48), togo = arc(p.shown, q.d, 48); line(done); ctx.strokeStyle = p.team.fill; ctx.lineWidth = lw; line(done);
+    ctx.strokeStyle = C.line; ctx.globalAlpha = .8; ctx.setLineDash([1, lw * 2.6]); ctx.lineDashOffset = still.matches ? 0 : -(performance.now() / 45 % (lw * 2.6 + 1)); line(togo); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.font = "650 " + u * 1.1 + "px 'IBM Plex Sans', system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.lineWidth = u * .28; ctx.strokeStyle = C.halo;
     [[q.o, q.d], [q.d, q.o]].forEach(([c, other]) => {
-      const g = pt(c.lon, c.lat), me = pt(p.shown.lon, p.shown.lat), low = u * (Math.hypot(me.x - g.x, me.y - g.y) < u * 3 ? 2.6 : 1.3); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(g.x, g.y, u * .32, 0, 7); ctx.stroke(); ctx.fill();
+      const g = pt(c.lon, c.lat), me = pt(p.shown.lon, p.shown.lat), low = u * (Math.hypot(me.x - g.x, me.y - g.y) < u * 3 ? 2.6 : 1.3); ctx.fillStyle = C.mark; ctx.beginPath(); ctx.arc(g.x, g.y, u * .32, 0, 7); ctx.stroke(); ctx.fill();
       const W = ctx.measureText(c.city).width, X = clamp(g.x - W * .5, 12, innerWidth - W - 12); ctx.strokeText(c.city, X, g.y + low); ctx.fillText(c.city, X, g.y + low);
     }); ctx.restore();
   }
   /* From the side: every plane at its real height, straight below where it is on the map. */
   function sideView(w, h) {
     const e = S.side, H = h * .42, top = h - H * e, u = S.text || 14, floor = h - u * 2.1 + H * (1 - e), roof = top + u * 1.5, y = alt => floor - clamp(alt / 42000, 0, 1) * (floor - roof);
-    ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = "rgba(9,14,23,.95)"; ctx.fillRect(0, top, w, H + 2); ctx.strokeStyle = "#2f4263"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(w, top); ctx.stroke();
-    ctx.font = "550 " + u * .72 + "px system-ui, sans-serif"; ctx.textBaseline = "middle";
-    [0, 10000, 20000, 30000, 40000].forEach(a => { const Y = y(a); ctx.strokeStyle = a ? "#22314a" : "#6d84a8"; ctx.beginPath(); ctx.moveTo(0, Y); ctx.lineTo(w, Y); ctx.stroke(); if (a) { ctx.fillStyle = "#93a6c4"; ctx.fillText(a.toLocaleString() + " ft", u * .8, Y - u * .55); } });
-    ctx.textAlign = "center"; ctx.fillStyle = "#cfe0ff"; const taken = [];
-    nearby().map(a => ({ a, x: map.project([a.lon, a.lat]).x })).sort((p, q) => p.x - q.x).forEach(q => { if (q.x < u * 2 || q.x > w - u * 2 || taken.some(t => Math.abs(t - q.x) < u * 2.6)) return; taken.push(q.x); ctx.beginPath(); ctx.moveTo(q.x, floor - 4); ctx.lineTo(q.x, floor + 5); ctx.strokeStyle = "#cfe0ff"; ctx.stroke(); ctx.fillText(q.a.iata, q.x, floor + u * .85); });
+    ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = C.side; ctx.fillRect(0, top, w, H + 2); ctx.strokeStyle = C.rule; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(w, top); ctx.stroke();
+    ctx.font = "550 " + u * .72 + "px 'IBM Plex Sans', system-ui, sans-serif"; ctx.textBaseline = "middle";
+    [0, 10000, 20000, 30000, 40000].forEach(a => { const Y = y(a); ctx.strokeStyle = a ? C.rule : C.ground; ctx.beginPath(); ctx.moveTo(0, Y); ctx.lineTo(w, Y); ctx.stroke(); if (a) { ctx.fillStyle = C.soft; ctx.fillText(a.toLocaleString() + " ft", u * .8, Y - u * .55); } });
+    ctx.textAlign = "center"; ctx.fillStyle = C.soft; const taken = [];
+    nearby().map(a => ({ a, x: map.project([a.lon, a.lat]).x })).sort((p, q) => p.x - q.x).forEach(q => { if (q.x < u * 2 || q.x > w - u * 2 || taken.some(t => Math.abs(t - q.x) < u * 2.6)) return; taken.push(q.x); ctx.beginPath(); ctx.moveTo(q.x, floor - 4); ctx.lineTo(q.x, floor + 5); ctx.strokeStyle = C.soft; ctx.stroke(); ctx.fillText(q.a.iata, q.x, floor + u * .85); });
     ctx.textAlign = "left"; const k = clamp(S.big * .8, .9, 3), used = drawn.filter(x => !x.ground && !x.dim).map(x => [x.x - 11 * k, y(x.at.alt) - 5 * k, 22 * k, 10 * k]);
     drawn.filter(x => !x.ground && !x.dim && x.x > 0 && x.x < w).forEach(x => {
       const Y = y(x.at.alt), east = Math.sin((x.hdg) * RAD), vr = x.p.fix.vr; ctx.globalAlpha = .28 * x.alpha * e; ctx.strokeStyle = x.p.team.fill; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x.x, Math.min(top, x.y + 10 * x.s)); ctx.lineTo(x.x, Y); ctx.stroke();
       ctx.globalAlpha = x.alpha; ctx.save(); ctx.translate(x.x, Y); ctx.scale(east < 0 ? -1 : 1, 1); ctx.rotate(-clamp(vr / 2500, -1, 1) * .16); ctx.scale(k * Math.max(.5, Math.abs(east)), k);
-      ctx.lineWidth = 2.4 / k; ctx.strokeStyle = "rgba(8,13,21,.9)"; ctx.stroke(SIDE); ctx.fillStyle = x.p.team.fill; ctx.fill(SIDE); ctx.restore();
-      ctx.font = "600 " + u * .74 + "px system-ui, sans-serif"; const name = x.p.cs, W = ctx.measureText(name).width, X = x.x + 15 * k, box = [X, Y - u * .5, W, u]; if (X + W > w || used.some(b => box[0] < b[0] + b[2] && box[0] + W > b[0] && box[1] < b[1] + b[3] && box[1] + u > b[1])) return;
-      used.push(box); ctx.fillStyle = "#e9f0ff"; ctx.fillText(name, X, Y);
+      ctx.lineWidth = 2.4 / k; ctx.strokeStyle = light() ? C.rim : C.halo; ctx.stroke(SIDE); ctx.fillStyle = x.p.team.fill; ctx.fill(SIDE); ctx.restore();
+      ctx.font = "600 " + u * .74 + "px 'IBM Plex Sans', system-ui, sans-serif"; const name = x.p.cs, W = ctx.measureText(name).width, X = x.x + 15 * k, box = [X, Y - u * .5, W, u]; if (X + W > w || used.some(b => box[0] < b[0] + b[2] && box[0] + W > b[0] && box[1] < b[1] + b[3] && box[1] + u > b[1])) return;
+      used.push(box); ctx.fillStyle = C.ink; ctx.fillText(name, X, Y);
     });
     ctx.restore();
   }
@@ -632,7 +647,7 @@
     const a = p.shown, b = r.d, d = nmLL(a, b); if (d < 2) return;
     const D = d / 3440, q = []; const v = c => [Math.cos(c.lat * RAD) * Math.cos(c.lon * RAD), Math.cos(c.lat * RAD) * Math.sin(c.lon * RAD), Math.sin(c.lat * RAD)], A1 = v(a), B1 = v(b);
     const reach = Math.min(1, 400 / d); for (let i = 0; i <= 40; i++) { const f = i / 40 * reach, s1 = Math.sin((1 - f) * D) / Math.sin(D), s2 = Math.sin(f * D) / Math.sin(D), c = A1.map((n, j) => n * s1 + B1[j] * s2); q.push(pt(Math.atan2(c[1], c[0]) / RAD, Math.atan2(c[2], Math.hypot(c[0], c[1])) / RAD)); }
-    ctx.save(); ctx.setLineDash([2, 8]); ctx.lineDashOffset = still.matches ? 0 : -(performance.now() / 70 % 10); ctx.strokeStyle = "#e6efff"; ctx.globalAlpha = .6; ctx.lineWidth = 2; ctx.beginPath(); q.forEach((c, i) => i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.setLineDash([2, 8]); ctx.lineDashOffset = still.matches ? 0 : -(performance.now() / 70 % 10); ctx.strokeStyle = C.line; ctx.globalAlpha = .6; ctx.lineWidth = 2; ctx.beginPath(); q.forEach((c, i) => i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)); ctx.stroke(); ctx.restore();
   }
   /* Ambient mode's labels: large, few, and in words. Once a plane has a label it
      keeps it, on the same side, so nothing flickers. */
@@ -648,12 +663,12 @@
     [...drawn].sort((a, b) => (b.sel - a.sel) || ((b.p.tag != null) - (a.p.tag != null)) || a.p.seed - b.p.seed).forEach(x => {
       if (x.dim || x.ground || n >= most && !x.sel || x.y > floor - u || x.x < 0 || x.x > innerWidth || S.journey && !x.sel) { x.p.tag = null; return; }
       const one = x.p.cs, two = S.replay ? "" : whither(x.p) || (Math.round(x.at.alt / 100) * 100).toLocaleString() + " ft" + (x.p.fix.vr > 400 ? " ↑" : x.p.fix.vr < -400 ? " ↓" : "");
-      ctx.font = "680 " + u + "px system-ui, sans-serif"; let W = ctx.measureText(one).width; ctx.font = "550 " + u * .86 + "px system-ui, sans-serif"; if (two) W = Math.max(W, ctx.measureText(two).width); W += u * .9;
+      ctx.font = "680 " + u + "px 'IBM Plex Sans', system-ui, sans-serif"; let W = ctx.measureText(one).width; ctx.font = "550 " + u * .86 + "px 'IBM Plex Sans', system-ui, sans-serif"; if (two) W = Math.max(W, ctx.measureText(two).width); W += u * .9;
       const H = u * (two ? 2.35 : 1.45), o = 13 * x.s + (x.sel ? u * .9 : u * .2), spots = [[x.x + o, x.y - H / 2], [x.x - o - W, x.y - H / 2], [x.x - W / 2, x.y + o], [x.x - W / 2, x.y - o - H]];
       const ok = q => q[0] > 4 && q[1] > 4 && q[0] + W < innerWidth - 4 && q[1] + H < floor - 4 && !used.some(b => b[4] !== x && q[0] < b[0] + b[2] && q[0] + W > b[0] && q[1] < b[1] + b[3] && q[1] + H > b[1]);
       let i = x.p.tag != null && ok(spots[x.p.tag]) ? x.p.tag : spots.findIndex(ok); if (i < 0) { x.p.tag = null; if (!x.sel) return; i = 0; } else x.p.tag = i;
-      const q = spots[i]; n++; used.push([q[0], q[1], W, H, null]); ctx.globalAlpha = x.alpha; ctx.fillStyle = "rgba(9,14,23,.82)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(q[0], q[1], W, H, u * .3) : ctx.rect(q[0], q[1], W, H); ctx.fill();
-      ctx.font = "680 " + u + "px system-ui, sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText(one, q[0] + u * .45, q[1] + u * .76); if (two) { ctx.font = "550 " + u * .86 + "px system-ui, sans-serif"; ctx.fillStyle = "#bfd0ea"; ctx.fillText(two, q[0] + u * .45, q[1] + u * 1.72); }
+      const q = spots[i]; n++; used.push([q[0], q[1], W, H, null]); ctx.globalAlpha = x.alpha; ctx.fillStyle = C.tag; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(q[0], q[1], W, H, u * .3) : ctx.rect(q[0], q[1], W, H); ctx.fill();
+      ctx.font = "680 " + u + "px 'IBM Plex Sans', system-ui, sans-serif"; ctx.fillStyle = C.ink; ctx.fillText(one, q[0] + u * .45, q[1] + u * .76); if (two) { ctx.font = "550 " + u * .86 + "px 'IBM Plex Sans', system-ui, sans-serif"; ctx.fillStyle = C.soft; ctx.fillText(two, q[0] + u * .45, q[1] + u * 1.72); }
     }); ctx.globalAlpha = 1;
   }
   const feet = n => n >= 18000 ? "FL" + Math.round(n / 100) : (Math.round(n / 100) * 100).toLocaleString() + " ft";
@@ -663,14 +678,14 @@
     [...drawn].reverse().forEach(x => {
       if (x.dim || x.ground && z < 13 || !x.sel && z < 8.8) return;
       const vr = x.p.fix.vr, a = S.replay || x.ground ? "" : feet(x.at.alt) + (vr > 400 ? " ↑" : vr < -400 ? " ↓" : ""), two = a && (z > 9.6 || x.sel);
-      ctx.font = "650 " + fs + "px system-ui, sans-serif"; const W = Math.max(ctx.measureText(x.p.cs).width, two ? ctx.measureText(a).width * .95 : 0) + 10, H = (two ? 2.35 : 1.35) * fs + 3;
+      ctx.font = "650 " + fs + "px 'IBM Plex Sans', system-ui, sans-serif"; const W = Math.max(ctx.measureText(x.p.cs).width, two ? ctx.measureText(a).width * .95 : 0) + 10, H = (two ? 2.35 : 1.35) * fs + 3;
       const o = 13 * x.s + (x.sel ? 12 : 4), hit = (l, t) => used.some(u => u[4] !== x && l < u[0] + u[2] && l + W > u[0] && t < u[1] + u[3] && t + H > u[1]);
       let at = [[x.x + o, x.y - H / 2], [x.x - o - W, x.y - H / 2], [x.x - W / 2, x.y + o], [x.x - W / 2, x.y - o - H]].find(q => !hit(q[0], q[1]));
       if (!at) { if (!x.sel) return; at = [x.x + o, x.y - H / 2]; }
       used.push([at[0], at[1], W, H, null]);
-      ctx.globalAlpha = x.alpha; ctx.fillStyle = "rgba(11,17,27,.78)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(at[0], at[1], W, H, 4) : ctx.rect(at[0], at[1], W, H); ctx.fill();
-      ctx.fillStyle = "#f4f7ff"; ctx.fillText(x.p.cs, at[0] + 5, at[1] + 2 + fs * .62);
-      if (two) { ctx.font = "500 " + fs * .92 + "px system-ui, sans-serif"; ctx.fillStyle = "#a9bad2"; ctx.fillText(a, at[0] + 5, at[1] + 2 + fs * 1.75); }
+      ctx.globalAlpha = x.alpha; ctx.fillStyle = C.tag; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(at[0], at[1], W, H, 4) : ctx.rect(at[0], at[1], W, H); ctx.fill();
+      ctx.fillStyle = C.ink; ctx.fillText(x.p.cs, at[0] + 5, at[1] + 2 + fs * .62);
+      if (two) { ctx.font = "500 " + fs * .92 + "px 'IBM Plex Sans', system-ui, sans-serif"; ctx.fillStyle = C.soft; ctx.fillText(a, at[0] + 5, at[1] + 2 + fs * 1.75); }
       ctx.globalAlpha = 1;
     });
   }
@@ -705,7 +720,7 @@
   function planeAt(p) { let best = null, near = 22; drawn.forEach(x => { const m = Math.hypot(x.x - p.x, x.y - p.y) - 4 * x.s; if (m < near) { near = m; best = x.p; } }); return S.replay ? null : best; }
   function airportAt(p) { let best = null, near = 26; AIRPORTS.forEach(a => { const q = map.project([a.lon, a.lat]), m = Math.min(Math.hypot(q.x - p.x, q.y - p.y), Math.hypot(q.x - p.x, q.y + 20 - p.y)); if (m < near) { near = m; best = a; } }); return best; }
   function pick(p, a) { if (p !== S.sel) setFollow(false); S.sel = p || null; S.airport = p ? null : a || null; if (p) { p.tapAt = Date.now(); askRoute(p); } paintCard(); }
-  const room = () => innerWidth <= 760 && !document.body.classList.contains("showing") ? { top: 110, bottom: innerHeight * .42, left: 0, right: 0 } : ({ top: Math.min(innerHeight * .28, 220), bottom: 0, left: !document.body.classList.contains("showing") ? (innerWidth > 1000 ? 320 : 0) : S.scale > 1.1 && innerWidth > innerHeight ? innerWidth * .3 : 0, right: 0 });
+  const room = () => innerWidth <= 760 && !document.body.classList.contains("showing") ? { top: 180, bottom: innerHeight * .42, left: 0, right: 0 } : ({ top: Math.min(innerHeight * .28, 220), bottom: 0, left: !document.body.classList.contains("showing") ? (innerWidth > 1000 ? 320 : 0) : S.scale > 1.1 && innerWidth > innerHeight ? innerWidth * .3 : 0, right: 0 });
   let settle = 0;
   function setFollow(on, zoom) {
     clearTimeout(settle); const was = S.follow || S.boarding; S.boarding = false;

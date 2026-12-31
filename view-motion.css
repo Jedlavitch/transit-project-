@@ -28,20 +28,9 @@
 @keyframes va-panorama-enter{from{opacity:.35;transform:scale(1.025)}to{opacity:1;transform:scale(1)}}
 @keyframes va-title-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 @keyframes va-card-sheen{from{transform:translateX(-180%) skewX(-25deg)}to{transform:translateX(400%) skewX(-25deg)}}
-#app header details.tb-view-launcher[open] > .view-links{background:#12101A;border-color:#453b54;animation:va-menu-open .34s cubic-bezier(.16,1,.3,1)}
-#app header details.tb-view-launcher[open] a.tb-view-card{animation:va-card-arrive .42s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--view-delay,0ms)}
-#app header details.tb-view-launcher .view-links a.tb-view-card{min-height:108px;background:#211b2e;border-color:#3a304b;transition:background .24s,border-color .24s,box-shadow .24s}
-#app header details.tb-view-launcher .view-links a.tb-view-card:hover,#app header details.tb-view-launcher .view-links a.tb-view-card:focus-visible{background:#262039;border-color:#00E0C6;box-shadow:inset 0 0 0 1px #00E0C6,0 7px 22px #0004}
-#app header details.tb-view-launcher .view-links a[data-view-kind=projector]{background:#132c2c;border-color:#287a70}
-#app header .tb-view-icon,#app header .tb-view-icon svg{width:44px;height:44px;flex:none}
-#app header .tb-view-card:hover .va-icon,#app header .tb-view-card:focus-visible .va-icon{filter:drop-shadow(0 3px 9px #2f7bff44);transform:translateY(-2px) scale(1.06)}
-#app header .tb-view-name{font-family:var(--display,'Archivo',Arial,sans-serif);font-size:16px;font-weight:600;letter-spacing:-.025em;color:#FFFCF5}
-#app header .tb-view-head strong{font-family:var(--display,'Archivo',Arial,sans-serif);font-weight:700;color:#FFFCF5}
-#app header .tb-view-head > span{color:#00E0C6}
-#app header .tb-view-card[data-view-kind=sky]:hover .va-aircraft{animation-duration:1.8s}
-#app header .tb-view-card[data-view-kind=board]:hover .va-flap{animation-duration:1.8s}
-#app header .tb-view-tool .tb-view-icon,#app header .tb-view-tool .tb-view-icon svg{width:24px;height:24px}
-#app header .tb-view-tool .tb-view-name{font:500 12px var(--body,'IBM Plex Sans',sans-serif)}
+#app .vs-bar .tb-view-card:hover .va-icon,#app .vs-bar .tb-view-card:focus-visible .va-icon{filter:drop-shadow(0 3px 9px #2f7bff44);transform:translateY(-2px) scale(1.06)}
+#app .vs-bar .tb-view-card[data-view-kind=sky]:hover .va-aircraft{animation-duration:1.8s}
+#app .vs-bar .tb-view-card[data-view-kind=board]:hover .va-flap{animation-duration:1.8s}
 .mode-card{overflow:hidden;animation:va-card-arrive .55s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--view-delay,0ms)}
 .mode-top>.va-icon{width:44px;height:44px;color:#00E0C6}
 .mode-top{margin-bottom:10px}
@@ -54,13 +43,8 @@
 .city-feature.city-enter .feature-desc{animation-delay:.045s}
 @media(min-width:1600px) and (min-height:850px){.mode-top>.va-icon{width:54px;height:54px}.mode-card{min-height:166px}}
 @media(max-height:740px) and (min-width:981px){.mode-top>.va-icon{width:36px;height:36px}.mode-card{min-height:118px}.mode-top{margin-bottom:7px}}
-@media(max-width:600px){#app header .tb-view-icon,#app header .tb-view-icon svg{width:36px;height:36px}#app header details.tb-view-launcher .view-links a.tb-view-card{gap:9px;padding:15px 10px;min-height:106px}#app header .tb-view-name{font-size:15px}.mode-top>.va-icon{width:44px;height:44px}}
-@media(prefers-reduced-motion:reduce){.va-icon,.va-icon *,#app header details.tb-view-launcher[open] > .view-links,#app header details.tb-view-launcher a.tb-view-card,.mode-card,.mode-card::after,.city-feature.city-enter *{animation:none!important;transition:none!important;filter:none!important}.mode-card:active,.primary-action:active{transform:none}}
+@media(max-width:600px){.mode-top>.va-icon{width:44px;height:44px}}
+@media(prefers-reduced-motion:reduce){.va-icon,.va-icon *,#app .vs-bar details.tb-view-launcher[open] > .view-links,#app .vs-bar details.tb-view-launcher a.tb-view-card,.mode-card,.mode-card::after,.city-feature.city-enter *{animation:none!important;transition:none!important;filter:none!important}.mode-card:active,.primary-action:active{transform:none}}
 
-/* The board's Views menu, in two groups. */
-#app header .tb-view-group{grid-column:1 / -1;margin:6px 0 -2px;font:600 13px/1.3 var(--body,'IBM Plex Sans',sans-serif);color:#b9c8dd}
-#app header .tb-view-head + .tb-view-group{margin-top:0}
-#app header details.tb-view-launcher .view-links a.tb-view-card{min-height:80px;padding-top:13px;padding-bottom:13px;align-items:center}
-#app header details.tb-view-launcher .view-links a.tb-view-card.tb-view-wide{grid-column:1 / -1}
 /* The holiday banner would cover the bottom of the open menu, so it waits. */
-.tb-views-open #tbHoliday{visibility:hidden}
+.tb-views-open #tbHoliday,.tb-views-open #tbBuddy{visibility:hidden}

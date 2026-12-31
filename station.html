@@ -32,7 +32,7 @@
   Data is the live MTA GTFS-Realtime feed, decoded in the browser by
   mta-live.js. No key, no Worker: MTA serves those feeds CORS-open.
 -->
-<link rel="stylesheet" href="theme.css?v=36" />
+<link rel="stylesheet" href="theme.css?v=37" />
 <!-- The same licence pair every city board loads, so this page is treated no
      differently: full screen asks TBGate for permission below, and an
      unlicensed visitor gets the demo countdown and then the key box.
@@ -45,7 +45,7 @@
 <!-- First, and not deferred: the code that calls Promise.allSettled is inline
      in the page and runs while parsing, so a deferred shim arrives too late. -->
 <script src="polyfills.js?v=1"></script>
-<script src="feed-backoff.js?v=1"></script>
+<script src="feed-backoff.js?v=2"></script>
 <script src="paywall.js"></script>
 <script src="license.js?v=3" defer></script>
 <!-- Restarts a board that has been up for days, but only once it has just
@@ -55,7 +55,7 @@
 <script src="keepalive.js?v=2" defer></script>
 <script src="gate.js?v=3" defer></script>
 <script src="wake.js?v=1"></script>
-<script src="config.js?v=2"></script>
+<script src="config.js?v=5"></script>
 <script src="schedule-health.js?v=1"></script>
 <script src="worker-health.js?v=1"></script>
 <script src="mta-live.js?v=3"></script>

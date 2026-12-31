@@ -372,8 +372,6 @@ function renderLocSuggestions(box, list, current, onPick) {
     return el;
   }
   function cityName() {
-    var c = document.querySelector(".tb-board-city");
-    if (c && c.textContent.trim()) return c.textContent.trim();
     var sel = document.querySelector(".city-picker select");
     return sel && sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent.trim() : "";
   }
@@ -389,7 +387,7 @@ function renderLocSuggestions(box, list, current, onPick) {
   }
   // Board side: take over the Sky link once its gate has said yes.
   document.addEventListener("click", function (e) {
-    var a = e.target && e.target.closest && e.target.closest("a#nightBtn");
+    var a = e.target && e.target.closest && e.target.closest('#tbBar a[data-view="sky"]');
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault(); e.stopPropagation();
     if (window.TBGate && !TBGate.require("sky")) return;   // the gate showed its own message
@@ -402,7 +400,7 @@ function renderLocSuggestions(box, list, current, onPick) {
      top-level lexical global, reachable by name but not as window.state. */
   function boardState() { try { return typeof state !== "undefined" ? state : null; } catch (e) { return null; } }
   function skyLinkFor(id, latlng, call) {
-    var a = document.getElementById("nightBtn");
+    var a = document.querySelector('#tbBar a[data-view="sky"]');
     var base = (a && a.getAttribute("href")) || "night.html";
     var u = new URL(base, location.href);
     u.searchParams.set("hex", String(id).replace(/^p/, ""));

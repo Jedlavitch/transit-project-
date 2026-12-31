@@ -90,7 +90,8 @@
       const w = this.box.clientWidth, h = this.box.clientHeight, c = this.base;
       if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); c.style.width = w + "px"; c.style.height = h + "px"; }
       const g = c.getContext("2d"), s = this.size(), ox = w / 2 - this.view.x * s, oy = h / 2 - this.view.y * s, z = this.view.z;
-      g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = "#0b111b"; g.fillRect(0, 0, w, h); g.lineCap = g.lineJoin = "round";
+      const day = !!window.TBTheme && TBTheme.day(), bg = day ? "#F3F4F6" : "#0F1115";
+      g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = bg; g.fillRect(0, 0, w, h); g.lineCap = g.lineJoin = "round";
       g.lineWidth = z < 11 ? 2 : z < 14 ? 2 + (z - 11) * .9 : 4.7 + (z - 14) * 1.4;
       this.lines.forEach(l => {
         if (off.has(l.key)) return;
@@ -101,14 +102,14 @@
         g.stroke();
       });
       g.globalAlpha = 1; if (z < 11) return;
-      g.font = "12px system-ui, sans-serif"; g.textBaseline = "middle"; const used = [];
+      g.font = "12px 'IBM Plex Sans', system-ui, sans-serif"; g.textBaseline = "middle"; const used = [];
       this.stops.forEach(t => {
         if (t.tram && z < 13 || t.keys.every(x => off.has(x)) || focus && t.keys.indexOf(focus) < 0) return;
         const x = t.at[0] * s + ox, y = t.at[1] * s + oy; if (x < -90 || y < 0 || x > w || y > h) return;
-        g.beginPath(); g.arc(x, y, z < 13 ? 1.6 : Math.min(5.5, 2.6 + (z - 13)), 0, 7); g.fillStyle = "#0b111b"; g.fill(); g.strokeStyle = "#c3cfdd"; g.lineWidth = z < 13 ? .8 : 1.5; g.stroke();
+        g.beginPath(); g.arc(x, y, z < 13 ? 1.6 : Math.min(5.5, 2.6 + (z - 13)), 0, 7); g.fillStyle = bg; g.fill(); g.strokeStyle = day ? "#4a5362" : "#c3cfdd"; g.lineWidth = z < 13 ? .8 : 1.5; g.stroke();
         if (z < 12.6) return;
         const tw = g.measureText(t.name).width; if (used.some(u => Math.abs(u[1] - y) < 15 && x < u[0] + u[2] + 8 && x + tw + 8 > u[0])) return;
-        used.push([x, y, tw + 10]); g.fillStyle = "#c9d4e2"; g.fillText(t.name, x + 9, y);
+        used.push([x, y, tw + 10]); g.fillStyle = day ? "#1c222c" : "#c9d4e2"; g.fillText(t.name, x + 9, y);
       });
     }
   }

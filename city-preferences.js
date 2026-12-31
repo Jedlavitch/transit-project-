@@ -52,6 +52,15 @@
     saved.local = !!on;
     return persist();
   }
+  /* Light or dark can be changed on the maps, in Sky, or in another tab
+     (view-switch.js keeps the same keys): catch up when this board is next seen. */
+  function follow() {
+    saved = read(); shared = {};
+    var t = get("theme") || defaults.theme, now = document.documentElement.getAttribute("data-theme") || defaults.theme;
+    if (t !== now && typeof window.setBoardTheme === "function") window.setBoardTheme(t);
+  }
+  window.addEventListener("storage", function (e) { if (!e.key || e.key === "tb.theme" || e.key === key) follow(); });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) follow(); });
   window.TBBoardPreferences = { get: get, set: set, useLocal: useLocal,
     isLocal: function () { return saved.local; }, city: city };
 })();

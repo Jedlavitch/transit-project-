@@ -27,14 +27,14 @@
 <meta name="twitter:title" content="Transit Project — live trains, buses and planes on any screen" />
 <meta name="twitter:description" content="A live departure board for your wall. Real trains, buses and aircraft overhead, across the US and Europe." />
 <meta name="twitter:image" content="https://transitproject.online/shots/home-board-dc.jpg" />
-<link rel="stylesheet" href="theme.css?v=36" />
+<link rel="stylesheet" href="theme.css?v=37" />
 <script>
 /* Resolve the saved appearance before paint. A new visitor starts in Dark. */
-(function(){var d=document.documentElement,m='dark';try{var h=localStorage.getItem('tb.home.theme'),t=localStorage.getItem('tb.theme')||localStorage.getItem('transitboard.theme');m=h==='light'||(!h&&(t==='day'||t==='light'))?'light':'dark';}catch(e){}d.setAttribute('data-home-mode',m);d.setAttribute('data-theme',m==='light'?'day':'dark');document.querySelector('meta[name="theme-color"]').content=m==='light'?'#edf2fc':'#080c17';})();
+(function(){var d=document.documentElement,m='dark';try{var h=localStorage.getItem('tb.home.theme'),t=localStorage.getItem('tb.theme')||localStorage.getItem('transitboard.theme');m=(t?t==='day'||t==='light':h==='light')?'light':'dark';}catch(e){}d.setAttribute('data-home-mode',m);d.setAttribute('data-theme',m==='light'?'day':'dark');document.querySelector('meta[name="theme-color"]').content=m==='light'?'#edf2fc':'#080c17';})();
 </script>
 <script src="city-icons.js?v=1"></script>
-<script src="cityswitch.js?v=7"></script>
-<script src="config.js?v=2"></script>
+<script src="cityswitch.js?v=8"></script>
+<script src="config.js?v=5"></script>
 <script src="delays.js?v=2"></script>
 <script src="paywall.js"></script>
 <script src="license.js?v=3" defer></script>

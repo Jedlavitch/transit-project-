@@ -1,0 +1,114 @@
+/* view-switch.css — the header the boards, the live maps, Sky and the airport view share.
+
+   Left to right, the same on every one of them: the mark, what this page is,
+   the row of views (view-switch.js), the page's own controls, the clock. The
+   colours are the boards' default palette (Glass, board-home.css), so moving
+   from a board to a flight page does not feel like leaving the site.
+
+   Page styles build on the --vs tokens rather than repeating the hex. */
+:root{
+  color-scheme:dark;
+  --vs-bg:#0F1115; --vs-panel:rgba(18,20,25,.92); --vs-solid:#181B21; --vs-well:#0F1115;
+  --vs-line:#2C3038; --vs-ink:#F7F8FA; --vs-muted:#A8AFBA; --vs-hover:rgba(255,255,255,.09);
+  --vs-pink:#FF3D77; --vs-teal:#00E0C6; --vs-blue:#2F7BFF; --vs-on:#F7F8FA; --vs-on-ink:#111318;
+  --vs-raise:#2A2E37; --vs-edge:#3A3F4A; --vs-soft:#CDD2DA; --vs-link:#FF91B1; --vs-live:#00E0C6; --vs-warn:#FFC46B; --vs-bad:#FF9D92; --vs-invert:1;
+  --vs-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --vs-body:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  --vs-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+:root[data-theme="black"]{ --vs-bg:#000; --vs-panel:rgba(5,6,8,.94); --vs-solid:#0E0F12; --vs-well:#000; --vs-line:#26282D }
+:root[data-theme="day"]{
+  color-scheme:light;
+  --vs-bg:#F3F4F6; --vs-panel:rgba(255,255,255,.94); --vs-solid:#fff; --vs-well:#EEF0F3; --vs-line:#D6DAE0;
+  --vs-ink:#111318; --vs-muted:#5B6270; --vs-hover:rgba(17,19,24,.07); --vs-on:#111318; --vs-on-ink:#fff;
+  --vs-raise:#fff; --vs-edge:#BFC5CE; --vs-soft:#3A414D; --vs-link:#C2104A; --vs-live:#00776A; --vs-warn:#8F5200; --vs-bad:#B3261E; --vs-invert:0;
+}
+
+.vs-bar{ position:fixed; z-index:7; top:0; left:0; right:0; display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px;
+  padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); pointer-events:none }
+.vs-bar > *{ pointer-events:auto }
+.vs-mark, .vs-title, .vs-nav, .vs-theme, .vs-clock{ background:var(--vs-panel); border:1px solid var(--vs-line); border-radius:10px; color:var(--vs-ink); box-sizing:border-box }
+.vs-mark{ display:flex; align-items:center; justify-content:center; width:48px; height:48px; flex:none }
+.vs-mark img{ display:block; width:32px; height:32px }
+.vs-title{ display:flex; flex-direction:column; justify-content:center; width:228px; height:48px; min-width:0; padding:0 14px }   /* one width, so the row of views is in one place */
+.vs-kick{ font:500 9px/1.3 var(--vs-mono); letter-spacing:.13em; text-transform:uppercase; color:var(--vs-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.vs-name, .vs-title select{ font:800 19px/1.15 var(--vs-display); letter-spacing:-.025em; text-transform:uppercase; color:var(--vs-ink) }
+.vs-name{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.vs-title select[hidden]{ display:none }
+.vs-title select{ -webkit-appearance:none; appearance:none; display:block; width:100%; min-height:0; margin:0; padding:0 18px 0 0; border:0; border-radius:4px; cursor:pointer;
+  text-overflow:ellipsis; background:linear-gradient(45deg,transparent 50%,var(--vs-muted) 50%) calc(100% - 6px) 9px/6px 6px no-repeat, linear-gradient(135deg,var(--vs-muted) 50%,transparent 50%) 100% 9px/6px 6px no-repeat }
+.vs-title select option{ font:500 14px/1.4 var(--vs-body); text-transform:none; letter-spacing:0; background:var(--vs-solid); color:var(--vs-ink) }
+.vs-clock{ display:flex; align-items:center; height:48px; padding:0 14px; font:500 20px/1 var(--vs-mono); letter-spacing:-.04em; white-space:nowrap }
+
+/* nothing to say yet: keep its place, not an empty box */
+.vs-clock:empty{ visibility:hidden }
+
+/* The row. The page you are on is the one solid button. */
+.vs-nav{ display:flex; gap:2px; height:48px; margin-right:auto; padding:4px }
+.vs-theme{ display:flex; align-items:center; justify-content:center; flex:none; width:48px; height:48px; margin:0; padding:0; cursor:pointer }
+.vs-theme svg{ width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+.vs-theme:hover{ border-color:var(--vs-pink) }
+/* More opens a menu; Settings is the one solid pink control. The same two, in the
+   same place, on Sky, the airport view and every board. */
+.vs-bar .vs-btn{ display:flex; align-items:center; justify-content:center; flex:none; box-sizing:border-box; height:48px; min-height:0; margin:0; padding:0 15px; border:1px solid var(--vs-line); border-radius:10px;
+  background:var(--vs-panel); color:var(--vs-ink); font:600 14px/1 var(--vs-body); letter-spacing:0; white-space:nowrap; cursor:pointer; list-style:none }
+.vs-bar .vs-btn::-webkit-details-marker{ display:none }
+.vs-bar .vs-open::after{ content:""; width:6px; height:6px; margin:-3px 0 0 9px; border:solid currentColor; border-width:0 1.7px 1.7px 0; transform:rotate(45deg); opacity:.7 }
+.vs-bar .vs-btn:hover, .open > .vs-open, [open] > .vs-open{ border-color:var(--vs-pink) }
+.vs-bar .vs-btn:focus-visible{ outline:2px solid var(--vs-pink); outline-offset:2px }
+.vs-bar .vs-main{ background:var(--vs-pink); border-color:var(--vs-pink); color:#12101A; font-weight:700 }
+.vs-bar .vs-main:hover{ background:#FF6A97; border-color:#FF6A97 }
+.vs-bar .vs-main svg{ display:none; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round }
+.vs-nav:empty{ display:none }
+.vs-nav a{ display:flex; align-items:center; justify-content:center; gap:7px; padding:0 13px; border:0; border-radius:7px; color:var(--vs-ink); background:none;
+  font:600 14px/1 var(--vs-body); letter-spacing:0; text-decoration:none; white-space:nowrap; transition:background .15s }
+.vs-nav a svg{ width:17px; height:17px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; opacity:.8 }
+.vs-nav a:not([aria-current]):hover{ background:var(--vs-hover) }
+.vs-nav a[aria-current]{ background:var(--vs-on); color:var(--vs-on-ink) }
+.vs-nav a:focus-visible, .vs-title select:focus-visible, .vs-mark:focus-visible, .vs-theme:focus-visible{ outline:2px solid var(--vs-pink); outline-offset:2px }
+
+@media(max-width:1279px){ .vs-bar .vs-main{ padding:0 13px } .vs-bar .vs-main span{ display:none } .vs-bar .vs-main svg{ display:block } }
+/* The arrow that puts the header away, and the tab that brings it back (view-switch.js). */
+.vs-hide{ display:flex; align-items:center; justify-content:center; flex:none; width:36px; min-height:0; margin:0; padding:0; border:0; border-radius:7px; background:none; color:var(--vs-muted); cursor:pointer }
+.vs-hide svg, .vs-show svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.vs-hide:hover{ background:var(--vs-hover); color:var(--vs-ink) } .vs-hide:focus-visible, .vs-show:focus-visible{ outline:2px solid var(--vs-pink); outline-offset:-2px }
+.vs-show{ display:none; position:fixed; z-index:70; top:0; left:50%; transform:translateX(-50%); align-items:center; gap:5px; box-sizing:content-box; height:26px; min-height:0; margin:0; padding:env(safe-area-inset-top) 9px 0 14px;
+  border:1px solid var(--vs-line); border-top:0; border-radius:0 0 10px 10px; background:var(--vs-panel); color:var(--vs-ink); font:600 12px/1 var(--vs-body); letter-spacing:0; cursor:pointer }
+.vs-show::after{ content:""; position:absolute; left:-14px; right:-14px; top:0; bottom:-18px }      /* a thumb is bigger than the tab */
+.vs-show:hover{ border-color:var(--vs-pink) }
+:root.vs-off .vs-show{ display:flex !important; visibility:visible !important }
+:root.vs-off .showing ~ .vs-show, :root.vs-off .showing .vs-show, :root.vs-off.showing .vs-show{ display:none !important }        /* the maps' ambient mode clears the screen itself */
+:root.vs-off .vs-bar{ visibility:hidden !important; height:26px !important; min-height:0 !important; padding:0 !important; overflow:hidden !important; pointer-events:none } :root.vs-off .vs-bar *{ visibility:hidden !important; pointer-events:none !important }
+/* What sat below the header moves up. */
+:root.vs-off .pl-panel, :root.vs-off .tl-panel, :root.vs-off #sgAp .ap-side{ top:calc(14px + env(safe-area-inset-top)); max-height:calc(100% - 44px) }
+:root.vs-off .maplibregl-ctrl-top-right, :root.vs-off #sgAp .leaflet-top.leaflet-right{ top:calc(6px + env(safe-area-inset-top)) }
+@media(max-width:760px){
+  :root.vs-off .pl-panel, :root.vs-off .tl-panel{ top:calc(34px + env(safe-area-inset-top)); max-height:60vh }
+  :root.vs-off:has(.pl-panel) .maplibregl-ctrl-top-right{ top:calc(94px + env(safe-area-inset-top)) }
+  :root.vs-off:has(.tl-panel) .maplibregl-ctrl-top-right{ top:calc(142px + env(safe-area-inset-top)) }
+  :root.vs-off #sgAp .ap-side{ top:auto; max-height:38% } :root.vs-off #sgAp .ap-side.open{ max-height:calc(100% - 40px) }
+}
+@media(max-width:1400px){ .vs-nav a{ padding:0 9px; gap:6px } .vs-hide{ width:32px } }
+@media(max-width:1080px){ .vs-nav a{ padding:0 7px } .vs-nav a svg{ display:none } }
+/* Phones and small tablets: the row takes its own line, in equal parts, where a thumb expects it. */
+@media(max-width:1000px){
+  .vs-bar{ gap:8px; padding:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left)) }
+  .vs-mark, .vs-title, .vs-theme, .vs-clock{ height:44px } .vs-mark, .vs-theme{ width:44px } .vs-mark img{ width:28px; height:28px }
+  .vs-title{ flex:1 1 0; width:auto; padding:0 12px } .vs-name, .vs-title select{ font-size:16px } .vs-kick{ font-size:8px }
+  .vs-title select{ background-position:calc(100% - 6px) 7px, 100% 7px }
+  .vs-clock{ font-size:15px; padding:0 11px } .vs-bar .vs-btn{ height:44px; padding:0 12px }
+  .vs-nav{ order:20; flex:1 0 100%; width:100%; height:48px }
+  .vs-nav a{ flex:1 1 auto; min-width:0; padding:0 4px }
+}
+/* Phones: the title needs the room, so More is three dots and the clock, which the
+   phone already shows, goes. */
+@media(max-width:480px){
+  .vs-bar .vs-clock{ display:none }
+  .vs-bar{ gap:8px 6px } .vs-mark, .vs-theme{ width:40px } .vs-title{ padding:0 10px } .vs-bar .vs-main{ width:40px; padding:0 }
+  .vs-name, .vs-title select{ font-size:14.5px } .vs-title select{ padding-right:14px }
+  .vs-bar .vs-open{ width:40px; padding:0; font-size:0 }
+  .vs-bar .vs-open::after{ width:4px; height:4px; margin:0; border:0; border-radius:50%; background:currentColor; box-shadow:-7px 0 currentColor, 7px 0 currentColor; transform:none; opacity:1 }
+}
+
+/* The data credits (config.js, basemap.js) are pale, for a dark page. */
+:root[data-theme="day"] #tbAdsbCredit, :root[data-theme="day"] #tbMapCredit{ color:#3A414D !important; opacity:.85 !important }

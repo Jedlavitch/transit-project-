@@ -61,6 +61,11 @@
   var LADDER  = [30000, 60000, 120000, 300000, 600000, 900000];   // 30s -> 15m
   var MAX_WAIT = 15 * 60000;  // never trust a Retry-After longer than this
 
+  /* The street map cancels the tiles it no longer needs every time it moves. That
+     is the map changing its mind, not the host failing, and three in a row were
+     enough to blank the map for half a minute. Its real failures still count. */
+  var TILES = /^tiles\.openfreemap\.org$/;
+
   var hosts = {};             // host -> { fails, until }
 
   function nowMs() { return Date.now(); }
@@ -145,7 +150,7 @@
          host that cannot answer inside twelve seconds is not serving this board
          either. Excluding them would exempt the slowest hosts, which are
          precisely the ones worth asking less often. */
-      noteFail(host, null);
+      if (!(TILES.test(host) && err && err.name === "AbortError")) noteFail(host, null);
       throw err;                     // rethrow the original, so callers are unaffected
     });
   };

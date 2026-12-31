@@ -145,10 +145,15 @@
             "alerts — switches with it.",
     },
     {
+      el: "#views",
+      title: "Ways to watch",
+      body: "This row is on every page, for the city you are in: the board, live maps of every train and " +
+            "plane, Sky for the nearest flight, and the airport near you.",
+    },
+    {
       el: ".tb-board-views > summary",
-      title: "Other ways to watch",
-      body: "Views opens everything else for this city: live maps of every train and plane, Sky for the " +
-            "nearest flight, and displays to leave up on a TV.",
+      title: "More",
+      body: "City ideas, saved places and full screen are in here, with the displays you can leave up on a TV.",
     },
     {
       el: "#settingsBtn",
@@ -242,6 +247,8 @@
     var slot = card.querySelector(".tg-bird");
     if (slot && window.TBMascot) {
       slot.replaceWith(window.TBMascot.el({ width: 58, src: s.mascot, index: idx }));
+    } else if (slot && window.TB_CONFIG && TB_CONFIG.mascots === false) {
+      slot.remove();
     } else if (slot) {
       slot.outerHTML = PENGUIN;
     }
@@ -286,6 +293,7 @@
   }
 
   function start() {
+    if (window.TBViewSwitch && TBViewSwitch.bar) TBViewSwitch.bar(true);      // the tour points at the header
     steps = STEPS.filter(usable);
     if (steps.length < 2) return;              // nothing worth touring
     clear();

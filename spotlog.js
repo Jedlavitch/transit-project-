@@ -319,7 +319,7 @@
         modesGot: got, modesAll: MODES.length,
       });
       say.style.display = say.textContent ? "" : "none";
-    }
+    } else say.style.display = "none";
   }
   // Re-say every few minutes so a board left up all day keeps changing its mind.
   setInterval(function () {

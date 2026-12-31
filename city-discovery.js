@@ -178,11 +178,11 @@
   function deepLink() { var m=/^#explore=([\w-]+)$/.exec(location.hash);if(m && place(m[1]))open(m[1]); }
   try{if(typeof CARD_DEFS!=="undefined" && !CARD_DEFS.some(function(d){return d.id===cardId;}))CARD_DEFS.push({id:cardId,label:"Explore "+profile.name});}catch(_){}
   function init() {
-    var header=document.querySelector("#app > header"),cards=document.querySelector(".cards");
-    if(!header || !cards || document.getElementById("cityDiscovery"))return;
+    var tools=document.getElementById("tbTools"),cards=document.querySelector(".cards");
+    if(!tools || !cards || document.getElementById("cityDiscovery"))return;
     launcher=document.createElement("button");launcher.id="cityDiscoveryBtn";launcher.type="button";launcher.className="cd-launch";launcher.innerHTML=compass()+'<span>Explore</span>';
     launcher.setAttribute("aria-label","Explore "+profile.name+" and your city passport");launcher.setAttribute("aria-haspopup","dialog");launcher.setAttribute("aria-controls","cityDiscovery");launcher.setAttribute("aria-expanded","false");
-    header.insertBefore(launcher,document.getElementById("cityToolkitBtn") || document.getElementById("settingsBtn"));launcher.onclick=function(){open();};
+    tools.insertBefore(launcher,tools.firstChild);launcher.onclick=function(){open();};
     overlay=document.createElement("div");overlay.id="cityDiscovery";overlay.className="cd-overlay";overlay.hidden=true;
     overlay.innerHTML='<section class="cd-panel" role="dialog" aria-modal="true" aria-labelledby="cdTitle"><header class="cd-heading"><div><div class="cd-eyebrow">'+esc(profile.name)+' / beyond the next stop</div><h2 id="cdTitle">Make a day of it.</h2><p>'+esc(guide.edition)+'</p></div><button type="button" id="cdClose" aria-label="Close city discovery">×</button></header>'+
       '<div class="cd-nav"><div role="tablist" aria-label="Discovery and passport"><button role="tab" id="cdExploreTab" data-cd-tab="explore" aria-controls="cdExplore" aria-selected="true">Explore the city</button><button role="tab" id="cdPassportTab" data-cd-tab="passport" aria-controls="cdPassport" aria-selected="false" tabindex="-1">My passport <span id="cdPassportCount">0</span></button></div><button type="button" id="cdSurprise">✦ Surprise me</button></div>'+

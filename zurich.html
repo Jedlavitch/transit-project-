@@ -12,25 +12,27 @@
 <title>Zurich Live Transit Project</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-<link rel="stylesheet" href="theme.css?v=36" />
+<link rel="stylesheet" href="theme.css?v=37" />
+<link rel="stylesheet" href="view-switch.css?v=1" />
 <link rel="stylesheet" href="board-designs.css?v=1" />
 <link rel="stylesheet" href="city-shortcuts.css?v=2" />
 <link rel="stylesheet" href="city-board.css?v=1" />
-<script src="city-preferences.js?v=2"></script>
+<script src="city-preferences.js?v=3"></script>
+<script src="view-switch.js?v=2"></script>
 <script src="city-shortcuts-data.js?v=3" defer></script>
-<script src="city-shortcuts.js?v=2" defer></script>
+<script src="city-shortcuts.js?v=3" defer></script>
 <script src="city-board.js?v=1" defer></script>
 <link rel="stylesheet" href="city-discovery.css?v=1" />
 <script src="city-discovery-data.js?v=3" defer></script>
-<script src="city-discovery.js?v=2" defer></script>
+<script src="city-discovery.js?v=3" defer></script>
 <link rel="stylesheet" href="smart-board.css?v=2" />
 <script src="smart-board.js?v=5" defer></script>
-<script src="settings-ui.js?v=20" defer></script>
-<script src="clock-faces.js?v=1" defer></script>
+<script src="settings-ui.js?v=21" defer></script>
+<script src="clock-faces.js?v=2" defer></script>
 <!-- NOT deferred, and first: it wraps window.fetch, so it has to be in place
      before any other script can start a feed. Deferred would run after the
      page's own inline code had already begun fetching. -->
-<script src="feed-backoff.js?v=1"></script>
+<script src="feed-backoff.js?v=2"></script>
 <script src="paywall.js"></script>
 <script src="license.js?v=3" defer></script>
 <!-- Restarts a board that has been up for days, but only once it has just
@@ -39,8 +41,8 @@
 <script src="kiosk-reload.js?v=2" defer></script>
 <script src="keepalive.js?v=2" defer></script>
 <script src="gate.js?v=3" defer></script>
-<script src="cityswitch.js?v=7"></script>
-<script src="config.js?v=2"></script>
+<script src="cityswitch.js?v=8"></script>
+<script src="config.js?v=5"></script>
 <script src="vehicle-icons.js?v=5"></script>
 <script src="operator-logos.js?v=3"></script>
 <script src="delays.js?v=2"></script>
@@ -51,18 +53,18 @@
 <script src="holiday.js?v=2"></script>
 <!-- Year-round: a one-line delay note on flights in the Planes card (flight-notes-worker.js). -->
 <script src="flight-notes.js?v=1" defer></script>
-<script src="mascot.js?v=3" defer></script>
-<script src="mascot-buddy.js?v=10" defer></script>
-<script src="tour-guide.js?v=3" defer></script>
+<script src="mascot.js?v=4" defer></script>
+<script src="mascot-buddy.js?v=11" defer></script>
+<script src="tour-guide.js?v=4" defer></script>
 <script src="worker-health.js?v=1"></script>
-<script src="fit-cards.js?v=25" defer></script>
+<script src="fit-cards.js?v=26" defer></script>
 <script src="screen-lock.js?v=2" defer></script>
 <script src="atlasrows.js?v=1" defer></script>
 <script src="locpicker.js?v=1" defer></script>
 <script src="feedback.js?v=5" defer></script>
 <script src="admin.js?v=5" defer></script>
 <script src="transitous.js?v=10"></script>
-<script src="spotlog.js?v=14" defer></script>
+<script src="spotlog.js?v=15" defer></script>
 <script src="interesting.js?v=4" defer></script>
 <script src="departures.js?v=5" defer></script>
 <script src="commute.js?v=8" defer></script>
@@ -90,11 +92,6 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
     display:flex; align-items:center; gap:16px; padding:14px 22px;
     border-bottom:1px solid var(--line); background:linear-gradient(180deg,var(--panel2),var(--bg));
   }
-  header .title{font-size:20px; font-weight:800; letter-spacing:.3px}
-  header .title small{color:var(--muted); font-weight:600; margin-left:8px}
-  header .clock{margin-left:auto; text-align:right}
-  header .clock .time{font-size:30px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1}
-  header .clock .meta{font-size:12px; color:var(--muted)}
   header button{
     background:var(--panel); color:var(--text); border:1px solid var(--line);
     border-radius:10px; padding:8px 12px; font-size:13px; cursor:pointer;
@@ -203,8 +200,6 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
   @media (max-width:560px){
     main{grid-template-rows:22dvh 1fr; gap:10px; padding:10px}
     header{padding:10px 14px}
-    header .title{font-size:16px}
-    header .clock .time{font-size:22px}
   }
   @media (max-width:440px){
     .cards{grid-template-columns:1fr}
@@ -224,8 +219,6 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
       linear-gradient(var(--grid) 1px, transparent 1px) 0 0/100% 56px,
       linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0/56px 100%;}
   #app{position:relative; z-index:1}
-  header .clock .time{font-size:28px; font-weight:700; font-family:var(--mono)}
-  header .clock .meta{font-size:11px; font-family:var(--mono); letter-spacing:.02em; margin-top:3px}
   #statStrip{display:grid; grid-template-columns:repeat(6,1fr); gap:10px; padding:10px 14px 0}
   .stat{background:linear-gradient(180deg,var(--panel),var(--panel2)); border:1px solid var(--line);
     border-radius:6px; padding:7px 11px 8px; min-width:0; overflow:hidden}
@@ -294,14 +287,6 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
       radial-gradient(800px 500px at 8% -6%, rgba(181,140,255,.09) 0%, transparent 60%),
       radial-gradient(1200px 800px at 80% -10%, var(--bg-glow) 0%, var(--bg) 55%);
   }
-  header .title .t-grad{/* Order matters: pink and teal are near-complementary, so a blend between
-     them passes through rgb(127,142,158) — 14% saturation, i.e. grey text in
-     the middle of the wordmark. Putting blue between them keeps every
-     transition saturated (pink->blue 41%, blue->teal 82%) and still uses all
-     three route colours. */
-  background:linear-gradient(90deg,var(--brand-pink),var(--brand-blue) 50%,var(--brand-teal));
-    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent}
-  :root[data-theme="day"] header .title .t-grad{filter:brightness(.72) saturate(1.2)}
   .stat{background:
       linear-gradient(90deg,var(--sys,var(--line)),var(--sys2,var(--sys,var(--line)))) top/100% 2px no-repeat,
       linear-gradient(180deg,var(--panel),var(--panel2))}
@@ -372,8 +357,6 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
       radial-gradient(1200px 800px at 80% -10%, var(--bg-glow) 0%, var(--bg) 55%)}
   }
   header{background:linear-gradient(180deg, var(--blue-deep,#0a1a3d), var(--bg))}
-  header .clock .time{background:linear-gradient(180deg, var(--text) 30%, var(--blue-bright,#7cc0ff));
-    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent}
   header button:hover{border-color:var(--blue-bright,#7cc0ff); color:var(--blue-bright,#7cc0ff)}
   .stop-label{color:var(--blue-bright,#7cc0ff); opacity:.85}
   footer{background:linear-gradient(0deg, var(--blue-deep,#0a1a3d), transparent 80%)}
@@ -582,20 +565,20 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
     });
 }catch(e){}})();</script>
 <!-- Default branded board; feeds and the card fitter remain independent. -->
-<link rel="stylesheet" href="board-home.css?v=11" />
-<link rel="stylesheet" href="view-motion.css?v=2" />
+<link rel="stylesheet" href="board-home.css?v=12" />
+<link rel="stylesheet" href="view-motion.css?v=3" />
 <script src="view-art.js?v=3" defer></script>
-<script src="board-home.js?v=5" defer></script>
+<script src="board-home.js?v=6" defer></script>
 </head>
 <body>
 <div id="app">
-  <header>
-    <a class="homelink" href="index.html" title="Transit Project — all cities" aria-label="Transit Project — all cities"><img class="brandmark--sm" src="brand/mark-small.svg" alt="" width="28" height="28"></a>
-    <!-- [CITY-SETUP] header title + short subtitle -->
-    <div class="title"><span class="t-grad">Zurich Live Transit</span> <small id="loclabel">locating…</small></div>
-    <nav class="city-picker">
-      <select aria-label="Switch city" title="Switch city" autocomplete="off"
-        onchange="switchCity(this.value)">
+  <!-- The same bar as the live maps and Sky (view-switch.js and .css). Anything that is
+       neither a view nor Settings goes in More (board-home.js). -->
+  <div class="vs-bar" id="tbBar" role="banner">
+    <a class="vs-mark" href="index.html" title="Transit Project — all cities" aria-label="Transit Project home"><img src="brand/mark-on-dark.svg" alt=""></a>
+    <div class="vs-title">
+      <div class="vs-kick"><small id="loclabel">locating…</small></div>
+      <span class="city-picker"><select aria-label="Switch city" title="Switch city" autocomplete="off" onchange="switchCity(this.value)">
         <option value="dc.html">Washington DC</option>
         <option value="philadelphia.html">Philadelphia</option>
         <option value="newjersey.html">New Jersey</option>
@@ -609,23 +592,30 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
         <option value="cologne.html">Cologne</option>
         <option value="stuttgart.html">Stuttgart</option>
         <option value="rome.html">Rome</option>
-      </select>
-    </nav>
-    <nav class="view-links">
-      <a id="nightBtn" href="night.html?city=zurich" title="Sky view — nearest flight" onclick="if(window.TBGate &amp;&amp; !TBGate.require('sky')) return false; window.location.href='night.html?city=zurich'; return false;">Sky</a>
-      <a id="tvBtn" href="tv.html" title="TV menu — big remote-friendly launcher" onclick="window.location.href='tv.html'; return false;">TV</a>
-      <a id="tourBtn" href="tour.html" title="Grand Tour — shuffle every city's planes, trains &amp; buses on one live map" onclick="window.location.href='tour.html'; return false;">Tour</a>
-      <a id="spotBtn" href="spot.html" title="Spotter — log the trains, buses &amp; planes you see" onclick="window.location.href='spot.html'; return false;">Spot</a>
-      <a id="flipBtn" href="flipboard.html?city=zurich" title="Departure board — split-flap display" onclick="window.location.href='flipboard.html?city=zurich'; return false;">Board</a>
-    </nav>
-    <button id="fsBtn" title="Full screen (F)"></button>
-    <button id="minAllBtn" type="button" title="Minimize all boxes">▣</button>
-    <button id="settingsBtn" title="Settings">⚙︎</button>
-    <div class="clock">
-      <div class="time" id="clock">--:--:--</div>
-      <div class="meta"><span id="date">—</span> · <span id="utc">--:--Z</span> · <span id="coords">—</span></div>
+      </select></span>
     </div>
-  </header>
+    <nav class="vs-nav" id="views" aria-label="Ways to watch this city"></nav>
+    <details class="tb-board-views">
+      <summary class="vs-btn vs-open">More</summary>
+      <nav class="view-links" aria-label="More for this city">
+        <div id="tbTools">
+          <button id="fsBtn" type="button" title="Full screen (F)"></button>
+          <button id="minAllBtn" type="button" title="Minimize all boxes">▣</button>
+        </div>
+        <a id="tvBtn" href="tv.html" title="TV menu — big remote-friendly launcher" onclick="window.location.href='tv.html'; return false;">TV</a>
+        <a id="tourBtn" href="tour.html" title="Grand Tour — shuffle every city's planes, trains &amp; buses on one live map" onclick="window.location.href='tour.html'; return false;">Tour</a>
+        <a id="spotBtn" href="spot.html" title="Spotter — log the trains, buses &amp; planes you see" onclick="window.location.href='spot.html'; return false;">Spot</a>
+        <a id="flipBtn" href="flipboard.html?city=zurich" title="Departure board — split-flap display" onclick="window.location.href='flipboard.html?city=zurich'; return false;">Board</a>
+      </nav>
+    </details>
+    <button id="settingsBtn" type="button" class="vs-btn vs-main" title="Settings"><span>Settings</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></button>
+    <button type="button" class="vs-theme"></button>
+    <div class="clock vs-clock">
+      <div class="time" id="clock">--:--:--</div>
+      <div class="meta"><span id="date">—</span><span class="tb-meta-more"> · <span id="utc">--:--Z</span> · <span id="coords">—</span></span></div>
+    </div>
+  </div>
+  <script>window.TBViewSwitch && TBViewSwitch.here()</script>
 
 
   <!-- live statistics strip: every number is computed from data already on the board -->
@@ -842,7 +832,7 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css" />
 <link rel="stylesheet" href="transit-map.css?v=1" />
-<script src="transit-map.js?v=10"></script>
+<script src="transit-map.js?v=11"></script>
 <script>
 "use strict";
 /* =========================================================================

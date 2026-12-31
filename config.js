@@ -22,6 +22,12 @@ window.TB_CONFIG = {
   feedProxy: "",          // https://tb-feeds.yourname.workers.dev
   licence:   "",          // TB-XXXXX-XXXXX-XXXXX-XXXXX
 
+  /* ---- the mascots, everywhere ------------------------------------------
+     false: no character on the boards, in Sky, in the tour or on the Spotted
+     card, and no speech bubbles. true: they all come back, with whichever one
+     each person had picked. Nothing was deleted. */
+  mascots:   false,
+
   /* ---- the guided tour's mascot ----------------------------------------
      Shown on the first-run walkthrough (tour-guide.js). Leave empty and a
      built-in placeholder is drawn instead; point it at artwork in brand/ to

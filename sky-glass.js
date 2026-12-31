@@ -20,10 +20,11 @@
       gliding between the 12 s position fixes by dead reckoning on its ground
       speed and track. Wheel/pinch zoom keeps following at the new zoom; a
       drag pauses it for 30 s (or until Re-centre). Next plane (N) hops
-      through everything in range. Dark map (D) swaps the basemap.
+      through everything in range. D switches light and dark (view-switch.js).
 
-   And in both Skys, the view switch: Glass <-> the original starfield,
-   remembered as nightmode.view and read by night.html before first paint. */
+   What you can do with a flight is on that flight's card (#sgCam). In both
+   Skys: the More menu, and "Sky layout" in Settings (the map or the original
+   starfield), remembered as nightmode.view and read before first paint. */
 (function () {
   "use strict";
   var root = document.documentElement;
@@ -39,9 +40,9 @@
      a lexical global, reachable by name from here but not as window.miniMap. */
   function overlayPadding() {
     var W = innerWidth, H = innerHeight;
-    var head = $("header"), foot = $("footer"), txt = $("#flight .txt"), side = $(".side");
+    var head = $(".vs-bar"), txt = $("#flight .txt"), side = $(".side");
     var top = head ? head.getBoundingClientRect().bottom : 0;
-    var bottom = foot ? H - foot.getBoundingClientRect().top : 0;
+    var bottom = 40;
     var left = 0, right = 0;
     var flight = $("#flight");
     var shown = flight && flight.offsetParent !== null && !root.classList.contains("sg-bare");
@@ -152,8 +153,7 @@
   var tries = 0, poll = setInterval(function () { if (patchMap() || ++tries > 200) clearInterval(poll); }, 300);
   var fitTimer = 0;
   function headEdge() {
-    if (!glass) return;
-    var h = $("header");
+    var h = $(".vs-bar");
     if (h) root.style.setProperty("--sg-head", Math.round(h.getBoundingClientRect().bottom) + "px");
   }
   headEdge();
@@ -164,7 +164,7 @@
   addEventListener("resize", queueRefit);
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(queueRefit);
-    ["#flight .txt", ".side", "header"].forEach(function (s) { var el = $(s); if (el) ro.observe(el); });
+    ["#flight .txt", ".side", ".vs-bar"].forEach(function (s) { var el = $(s); if (el) ro.observe(el); });
   }
 
   /* 4 — the Follow camera (Glass). */
@@ -301,13 +301,13 @@
     userAt = 0;
     try { if (typeof pinPlane === "function") pinPlane(n.hex, n.ll); } catch (e) {}
   }
-  /* The camera bar: Follow, Next plane, and while following a live readout
-     plus Re-centre when a drag has paused it. Bottom right, over the map. */
-  var camBar = null;
+  /* The card's last row: Follow, Next plane, Share, Listen, and Re-centre when a
+     drag has paused the camera. #sgRead repeats the numbers in a corner while
+     the card is hidden (sky-glass.css shows it only then). */
+  var camBar = null, readEl = null;
   function fmt(n) { return Math.round(n).toLocaleString(); }
   function paintReadout(s) {
-    var r = camBar && camBar.querySelector(".sg-cam-read");
-    if (!r) return;
+    var r = readEl; if (!r) return;
     var bits = [];
     if (s.callsign) bits.push("<b>" + s.callsign.replace(/[<>&]/g, "") + "</b>");
     if (s.gsKt > 0) bits.push(fmt(s.gsKt) + " kt");
@@ -322,7 +322,6 @@
     f.textContent = cam.on ? "Following" : "Follow";
     f.title = cam.on ? "Stop following and show the whole route (C)" : "Zoom in and fly with the plane (C)";
     rc.hidden = !(cam.on && userHolding());
-    camBar.querySelector(".sg-cam-read").hidden = !cam.on;
     paintAtc();
     var s = subject(); if (s && cam.on) paintReadout(s);
   }
@@ -418,13 +417,13 @@
     var a = camBar && camBar.querySelector(".sg-cam-atc");
     if (!a) return;
     var t = atcTarget(subject());
-    a.hidden = !t;
+    a.parentNode.hidden = !t;
     if (!t) return;
     var f = bestFeed(t), more = camBar.querySelector(".sg-cam-atcmore");
     var href = f ? feedUrl(t.icao, f[1]) : "https://www.liveatc.net/search/?icao=" + encodeURIComponent(t.icao);
     if (a.getAttribute("href") !== href) a.setAttribute("href", href);
     a.setAttribute("data-icao", t.icao); a.setAttribute("data-mount", f ? f[1] : "");
-    a.textContent = f ? "\u25B6 " + t.icao.replace(/^K/, "") + " " + f[0].replace(/ \(.*\)$/, "") : "ATC \u00b7 " + t.icao;
+    a.textContent = f ? "Listen to " + t.icao.replace(/^K/, "") + " " + f[0].replace(/ \(.*\)$/, "") : "Listen to " + t.icao.replace(/^K/, "") + " tower";
     a.title = f ? "Listen to " + t.icao + " " + f[0] + " live on LiveATC (" + t.why + ")" : "Open LiveATC's feeds for " + t.icao + " in a new tab";
     more.hidden = !f;
     if (atcList && !atcList.hidden && atcList.getAttribute("data-icao") !== t.icao) atcList.hidden = true;
@@ -448,22 +447,24 @@
     atcList.innerHTML = '<div class="sg-atc-h">' + icao + ' on LiveATC</div>' + list.map(function (x) {
       return '<button type="button" role="menuitem" data-mount="' + x[1] + '"' + (x[1] === cur ? ' class="on"' : "") + ">" + x[0] + "</button>";
     }).join("") + '<a class="sg-atc-all" target="_blank" rel="noopener" href="https://www.liveatc.net/search/?icao=' + icao + '">All ' + icao + " feeds \u2197</a>";
-    var r = camBar.getBoundingClientRect();
-    atcList.style.left = Math.max(8, Math.min(r.right - 240, innerWidth - 248)) + "px";
-    atcList.style.top = (r.bottom + 8) + "px";
-    atcList.hidden = false;
+    atcList.hidden = false;                        // measured, then opened upward: the card is at the foot of the screen
+    var r = a.parentNode.getBoundingClientRect();
+    atcList.style.left = Math.max(8, Math.min(r.left, innerWidth - atcList.offsetWidth - 8)) + "px";
+    atcList.style.top = Math.max(8, r.top - atcList.offsetHeight - 8) + "px";
   }
 
   if (glass) {
     camBar = document.createElement("div");
     camBar.id = "sgCam";
-    camBar.innerHTML = '<span class="sg-cam-read" hidden></span>' +
-      '<button type="button" class="sg-cam-recentre" hidden>Re-centre</button>' +
+    camBar.innerHTML = '<button type="button" class="sg-cam-recentre" hidden>Re-centre</button>' +
       '<button type="button" class="sg-cam-follow" aria-pressed="false"></button>' +
-      '<button type="button" class="sg-cam-next" title="Follow the next plane in range (N)">Next ›</button>' +
-      '<a class="sg-cam-atc" target="_blank" rel="noopener" hidden></a>' +
-      '<button type="button" class="sg-cam-atcmore" aria-label="Other ATC feeds" title="Other ATC feeds" hidden>\u25BE</button>';
-    document.body.appendChild(camBar);
+      '<button type="button" class="sg-cam-next" title="Fly with the next plane in range (N)">Next plane</button>' +
+      '<button type="button" class="sg-cam-share" title="Send a link that opens Sky following this flight">Share</button>' +
+      '<span class="sg-cam-listen" hidden><a class="sg-cam-atc" target="_blank" rel="noopener"></a>' +
+      '<button type="button" class="sg-cam-atcmore" aria-label="Other ATC feeds" title="Other ATC feeds" hidden>\u25BE</button></span>';
+    ($("#flight .txt") || document.body).appendChild(camBar);
+    readEl = document.createElement("div"); readEl.id = "sgRead"; document.body.appendChild(readEl);
+    camBar.querySelector(".sg-cam-share").addEventListener("click", share);
     camBar.querySelector(".sg-cam-follow").addEventListener("click", function () { setFollow(!cam.on); });
     camBar.querySelector(".sg-cam-next").addEventListener("click", function () { if (!cam.on) setFollow(true); nextPlane(); });
     camBar.querySelector(".sg-cam-atc").addEventListener("click", function (e) {
@@ -504,7 +505,7 @@
   var IDLE_MS = 3500, idleTimer = 0;
   function busy() {
     return ["#settings.show", "#fleetPanel.show", "#logPanel.show", "#sgMore.open"].some(function (s) { return !!$(s); }) ||
-      (document.activeElement && document.activeElement.closest && !!document.activeElement.closest("header"));
+      (!!$(".vs-bar :focus-visible"));
   }
   function sleep() { if (!glass) return; if (busy()) { wake(); return; } root.classList.add("sg-idle"); }
   function wake() {
@@ -523,7 +524,7 @@
     try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (e) {}
     var b = document.getElementById("sgHideBtn");
     if (b) {
-      b.textContent = on ? "Show info" : "Hide info";
+      b.textContent = on ? "Show flight details" : "Hide flight details";
       b.setAttribute("aria-pressed", String(on));
       b.title = on ? "Show the flight details again (H)" : "Hide the flight details for a clear map (H)";
     }
@@ -559,100 +560,67 @@
     el.textContent = t; el.classList.add("show");
     clearTimeout(el._t); el._t = setTimeout(function () { el.classList.remove("show"); }, 2600);
   }
-  if (gear && !document.getElementById("sgShareBtn")) {
+  function share() {
+    var l = shareLink();
+    // Nothing on screen to share (trains, the ISS, an empty sky): go to the page for sharing your own flight.
+    if (!l) { var c = new URLSearchParams(location.search).get("city"); location.href = "share.html" + (c ? "?city=" + encodeURIComponent(c) : ""); return; }
+    if (navigator.share) { navigator.share({ title: l.title, url: l.url }).catch(function () {}); return; }
+    var done = function () { toast("Link copied \u2014 send it to anyone."); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l.url).then(done, function () { prompt("Copy this link:", l.url); });
+    else prompt("Copy this link:", l.url);
+  }
+  if (!glass && gear) {                             // no row of flight buttons on the starfield's card: Share goes in More
     var sb = document.createElement("button");
-    sb.id = "sgShareBtn"; sb.type = "button"; sb.textContent = "Share flight";
-    sb.title = "Send a link that opens Sky following this flight";
+    sb.id = "sgShareBtn"; sb.type = "button"; sb.textContent = "Share this flight";
     gear.parentNode.insertBefore(sb, gear);
-    sb.addEventListener("click", function () {
-      var l = shareLink();
-      // Nothing on screen to share (trains, the ISS, an empty sky): go to the page for sharing your own flight.
-      if (!l) { var c = new URLSearchParams(location.search).get("city"); location.href = "share.html" + (c ? "?city=" + encodeURIComponent(c) : ""); return; }
-      if (navigator.share) { navigator.share({ title: l.title, url: l.url }).catch(function () {}); return; }
-      var done = function () { toast("Link copied — send it to anyone."); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l.url).then(done, function () { prompt("Copy this link:", l.url); });
-      else prompt("Copy this link:", l.url);
-    });
+    sb.addEventListener("click", share);
   }
 
-  /* The view switch, in both Skys: the page has to be rebuilt to change (the
-     map is moved and styled before Leaflet is built on it), so it reloads. */
-  if (gear && !document.getElementById("sgViewBtn")) {
-    var vb = document.createElement("button");
-    vb.id = "sgViewBtn"; vb.type = "button";
-    vb.textContent = glass ? "Starfield view" : "Glass view";
-    vb.title = glass ? "Switch Sky to the original starfield view" : "Switch Sky to the Glass view, with the live map";
-    gear.parentNode.insertBefore(vb, gear);
-    vb.addEventListener("click", function () {
-      try { localStorage.setItem("nightmode.view", glass ? "starfield" : "glass"); } catch (e) {}
+  /* Sky layout, in Settings. The page has to be rebuilt to change (the map is
+     moved and styled before Leaflet is built on it), so it reloads. */
+  [].forEach.call(document.querySelectorAll("#layoutSeg button"), function (b) {
+    var mine = b.getAttribute("data-layout") === (glass ? "glass" : "starfield");
+    b.classList.toggle("active", mine);
+    b.addEventListener("click", function () {
+      if (mine) return;
+      try { localStorage.setItem("nightmode.view", b.getAttribute("data-layout")); } catch (e) {}
       location.reload();
     });
-  }
-  /* Dark map (Glass): swaps the basemap live, no reload. */
-  function setDark(on) {
-    root.toggleAttribute ? root.toggleAttribute("data-sky-dark", on) : (on ? root.setAttribute("data-sky-dark", "") : root.removeAttribute("data-sky-dark"));
-    try { localStorage.setItem("nightmode.dark", on ? "1" : "0"); } catch (e) {}
-    try { if (window.__skyBase) window.__skyBase.setTheme(on ? "dark" : "color"); } catch (e) {}
-    var b = document.getElementById("sgDarkBtn");
-    if (b) { b.textContent = on ? "Light map" : "Dark map"; b.setAttribute("aria-pressed", String(on)); }
-  }
-  if (glass && gear && !document.getElementById("sgDarkBtn")) {
-    var db = document.createElement("button");
-    db.id = "sgDarkBtn"; db.type = "button"; db.title = "Switch the map between light and dark (D)";
-    gear.parentNode.insertBefore(db, gear);
-    db.addEventListener("click", function () { setDark(!root.hasAttribute("data-sky-dark")); });
-    setDark(root.hasAttribute("data-sky-dark"));
-  }
+  });
 
-  /* The header, organised (Glass): logo and title, then just "‹ board",
-     More and Settings, then the clock. Everything else moves into the More
-     menu — the same elements, moved rather than copied, so their handlers
-     and keyboard shortcuts keep working. Close up goes: Follow does it. */
-  if (glass && gear && !document.getElementById("sgMore")) {
+  /* More: the few things that are neither a view (the row in the header), nor
+     about this flight (its card), nor how the page looks (Settings). The same
+     elements, moved rather than copied, so their handlers and keys keep working. */
+  if (gear && !document.getElementById("sgMore")) {
     var more = document.createElement("div");
     more.id = "sgMore";
-    more.innerHTML = '<button type="button" id="sgMoreBtn" aria-haspopup="menu" aria-expanded="false" title="More controls">More</button><div id="sgMenu" role="menu" hidden></div>';
+    more.innerHTML = '<button type="button" id="sgMoreBtn" class="vs-btn vs-open" aria-haspopup="menu" aria-expanded="false">More</button><div id="sgMenu" role="menu" hidden></div>';
     gear.parentNode.insertBefore(more, gear);
     var menu = more.querySelector("#sgMenu"), mb = more.querySelector("#sgMoreBtn");
-    /* Grouped: this flight · how it looks · elsewhere. Labels made
-       consistent here ("tour ›" is a header link's wording, not a menu's). */
-    var groups = [["sgShareBtn", "sgHideBtn"], ["sgViewBtn", "sgDarkBtn"], ["planeMapBtn", "trainMapBtn", "logBtn", "tourBtn", "fsBtn"]];
-    var names = { planeMapBtn: "Live plane map", trainMapBtn: "Live train map", logBtn: "Spotter\u2019s log", tourBtn: "Grand Tour", fsBtn: "Full screen" };
-    groups.forEach(function (g, gi) {
+    [["sgShareBtn", "sgHideBtn", "fsBtn"], ["logBtn", "tourBtn"]].forEach(function (g, gi) {
       if (gi) { var hr = document.createElement("div"); hr.className = "sg-menu-sep"; hr.setAttribute("role", "separator"); menu.appendChild(hr); }
-      g.forEach(function (id) {
-        var b = document.getElementById(id); if (!b) return;
-        b.setAttribute("role", "menuitem");
-        if (names[id]) { b.textContent = names[id]; b.setAttribute("aria-label", names[id]); }
-        menu.appendChild(b);
-      });
+      g.forEach(function (id) { var b = document.getElementById(id); if (b) { b.setAttribute("role", "menuitem"); menu.appendChild(b); } });
     });
-    /* ‹ Board, More and Settings as one joined control. */
-    var acts = document.createElement("div");
-    acts.id = "sgActs";
-    var board = document.getElementById("boardBtn");
-    gear.parentNode.insertBefore(acts, gear);
-    if (board) { board.textContent = "\u2039 Board"; acts.appendChild(board); }
-    acts.appendChild(more); acts.appendChild(gear);
     var setMenu = function (open) { menu.hidden = !open; mb.setAttribute("aria-expanded", String(open)); more.classList.toggle("open", open); root.classList.toggle("sg-menu-open", open); };
     mb.addEventListener("click", function (e) { e.stopPropagation(); setMenu(menu.hidden); });
     menu.addEventListener("click", function (e) { if (e.target.closest("[role=menuitem]")) setTimeout(function () { setMenu(false); }, 0); });
     document.addEventListener("click", function (e) { if (!more.contains(e.target)) setMenu(false); });
     addEventListener("keydown", function (e) { if (e.key === "Escape" && !menu.hidden) setMenu(false); });
-    try { if (typeof miniZoomMode !== "undefined" && miniZoomMode === "close" && typeof setMiniZoomMode === "function") setTimeout(function () { setMiniZoomMode("route"); }, 0); } catch (e) {}
+    try { if (glass && typeof miniZoomMode !== "undefined" && miniZoomMode === "close" && typeof setMiniZoomMode === "function") setTimeout(function () { setMiniZoomMode("route"); }, 0); } catch (e) {}
   }
 
   var bare = false;
   try { bare = glass && localStorage.getItem(KEY) === "1"; } catch (e) {}
   if (glass) setBare(bare);
   addEventListener("keydown", function (e) {
-    if (!glass || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     var t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     var k = (e.key || "").toLowerCase();
+    if (k === "d") { TBTheme.toggle(); return; }
+    if (!glass) return;
     if (k === "h") setBare(!root.classList.contains("sg-bare"));
     else if (k === "c") setFollow(!cam.on);
     else if (k === "n") { if (!cam.on) setFollow(true); nextPlane(); }
-    else if (k === "d") setDark(!root.hasAttribute("data-sky-dark"));
   });
 })();

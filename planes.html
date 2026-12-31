@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <link rel="icon" type="image/svg+xml" href="brand/favicon.svg">
-<meta name="theme-color" content="#17202b">
+<meta name="theme-color" content="#0F1115">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Live plane map — Transit Project</title>
 <meta name="description" content="Watch every plane over the city, flying live.">
@@ -24,20 +24,25 @@
 <script src="keepalive.js?v=3" defer></script>
 <script src="gate.js?v=3" defer></script>
 <script src="wake.js?v=1"></script>
-<script src="config.js?v=4"></script>
+<script src="config.js?v=5"></script>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
-<link rel="stylesheet" href="plane-map.css?v=4">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="view-switch.css?v=1">
+<script src="view-switch.js?v=2"></script>
+<link rel="stylesheet" href="plane-map.css?v=5">
 </head>
 <body>
 <div id="map" role="region" aria-label="Map of planes in flight"></div>
+<header class="vs-bar">
+  <a class="vs-mark" href="index.html" aria-label="Transit Project home"><img src="brand/mark-on-dark.svg" alt=""></a>
+  <div class="vs-title"><span class="vs-kick">Transit Project / Planes</span><select id="city" aria-label="City"></select></div>
+  <nav id="views" class="vs-nav" aria-label="Views"></nav>
+  <button type="button" class="vs-theme"></button>
+  <time id="clock" class="vs-clock"></time>
+</header>
 <aside class="pl-panel" aria-label="Planes on the map">
-  <header>
-    <a href="index.html" aria-label="Transit Project home"><img src="brand/mark-on-dark.svg" width="30" height="30" alt=""></a>
-    <select id="city" aria-label="City"></select>
-    <button type="button" id="fold" aria-expanded="false" aria-controls="groups">Airlines</button>
-  </header>
-  <nav id="views" class="pl-views" aria-label="Other views of this city"></nav>
-  <p class="pl-count"><b id="count"></b> <span id="countlbl">planes in the air</span> <time id="clock"></time></p>
+  <p class="pl-count"><b id="count"></b> <span id="countlbl">planes in the air</span></p>
+  <button type="button" id="fold" aria-expanded="false" aria-controls="groups">Airlines</button>
   <p class="pl-feed" id="feed" role="status" hidden></p>
   <div class="pl-modes" role="group" aria-label="Time">
     <button type="button" id="livebtn" aria-pressed="true">Now</button>
@@ -62,11 +67,10 @@
   <div class="sh-bar"><button type="button" id="shPause">Pause</button><button type="button" id="shNext">Next</button><button type="button" id="shTour" aria-pressed="false">This city only</button><button type="button" id="shSize">Text: Large</button><button type="button" data-full>Full screen</button><button type="button" id="shExit">Exit</button></div>
 </div>
 <p id="status" role="status">Loading planes…</p>
-<script src="plane-radar.js?v=1"></script>
-<script src="view-switch.js?v=1"></script>
+<script src="plane-radar.js?v=2"></script>
 <script src="aircraft-types.js?v=1"></script>
 <script src="faa-status.js?v=1"></script>
-<script src="plane-map.js?v=8"></script>
+<script src="plane-map.js?v=9"></script>
 <script src="plane-show.js?v=3" defer></script>
 </body>
 </html>

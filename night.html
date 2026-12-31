@@ -8,37 +8,38 @@
 <link rel="apple-touch-icon" href="brand/icon-dark-180.png">
 <meta name="theme-color" content="#12101A">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#010409" />
 <title>Sky — Nearest Flight</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-<link rel="stylesheet" href="theme.css?v=36" />
-<link rel="stylesheet" href="sky-glass.css?v=9" />
-<link rel="stylesheet" href="sky-airport.css?v=5" />
-<link rel="stylesheet" href="sky-cams.css?v=3" />
+<link rel="stylesheet" href="theme.css?v=37" />
+<link rel="stylesheet" href="view-switch.css?v=1" />
+<script src="view-switch.js?v=2"></script>
+<link rel="stylesheet" href="sky-glass.css?v=10" />
+<link rel="stylesheet" href="sky-airport.css?v=6" />
+<link rel="stylesheet" href="sky-cams.css?v=4" />
 <link rel="stylesheet" href="sky-motion.css?v=1" />
-<script src="cityswitch.js?v=7"></script>
+<script src="cityswitch.js?v=8"></script>
 <script>/* Sky follows the board style: Glass (the default, i.e. nothing saved, or
    "glass") gets the Glass Sky; any other chosen style keeps the original.
-   The view switch in the header (sky-glass.js) overrides that for Sky alone:
+   "Sky layout" in Settings (sky-glass.js) overrides that for Sky alone:
    nightmode.view = "glass" | "starfield". Set before first paint so the page
-   never flashes the other layout. data-sky-dark is the Glass Sky's dark map. */
+   never flashes the other layout. Light or dark is the site's one choice, set
+   just above by view-switch.js; data-sky-dark is its mark for the map. */
 (function(){try{var y=localStorage.getItem("tb.style"), v=localStorage.getItem("nightmode.view");
-  if(v==="glass"||(v!=="starfield"&&(!y||y==="glass")))document.documentElement.setAttribute("data-sky-glass","");
-  if(localStorage.getItem("nightmode.dark")==="1")document.documentElement.setAttribute("data-sky-dark","");}catch(e){
+  if(v==="glass"||(v!=="starfield"&&(!y||y==="glass")))document.documentElement.setAttribute("data-sky-glass","");}catch(e){
   document.documentElement.setAttribute("data-sky-glass","");}})();</script>
-<script src="settings-ui.js?v=20" defer></script>
+<script src="settings-ui.js?v=21" defer></script>
 <!-- NOT deferred, and first: it wraps window.fetch, so it has to be in place
      before any other script can start a feed. Deferred would run after the
      page's own inline code had already begun fetching. -->
 <!-- First, and not deferred: the code that calls Promise.allSettled is inline
      in the page and runs while parsing, so a deferred shim arrives too late. -->
 <script src="polyfills.js?v=1"></script>
-<script src="feed-backoff.js?v=1"></script>
+<script src="feed-backoff.js?v=2"></script>
 <!-- Copies the aircraft feed, the WMATA key and the live-Worker URLs into the keys
      read below. Without it Sky only worked for someone who had already opened a
      board in this browser; a first visit sat on "Scanning the sky…" for good. -->
-<script src="config.js?v=2"></script>
+<script src="config.js?v=5"></script>
 <script src="paywall.js"></script>
 <script src="license.js?v=3" defer></script>
 <!-- Restarts a board that has been up for days, but only once it has just
@@ -165,6 +166,12 @@
 
   .status{display:flex; align-items:center; gap:1em; flex-wrap:wrap; margin-top:1vmin;
     font-size:calc(var(--fit,1)*clamp(1rem,min(3vw,3.3vh),2.2rem)); font-weight:800}
+  /* On time, early or late: sky-times.js. The colours are the shared delay bands. */
+  .times{display:flex; flex-wrap:wrap; align-items:baseline; gap:.3em 1em; margin-top:1vmin; font-size:calc(var(--fit,1)*clamp(.95rem,1.7vmin,1.4rem)); color:var(--amber-dim)}
+  .times[hidden]{display:none} .times b{color:var(--city)} .times s{opacity:.7}
+  .times strong{padding:.12em .5em; border-radius:.3em}
+  .times .good{background:rgba(51,209,122,.14); color:var(--delay-ok)} .times .warn{background:rgba(255,204,51,.15); color:var(--delay-min)} .times .bad{background:rgba(255,138,117,.15); color:var(--delay-mid)}
+  .has-times .status .badge.eta, .has-times .status .badge.na{display:none}     /* the times say it better */
   .status .phase{color:var(--amber)}
   .status .alt{color:var(--amber-dim); font-weight:700}
   .status .alt:nth-of-type(3n+1){color:#3ad0c8}
@@ -462,30 +469,22 @@
     <div id="moon"></div>
   </div>
   <div id="alertBanner"><span class="ic"></span><span><span class="t"></span><div class="s"></div></span><button type="button" class="x" id="alertX" aria-label="Dismiss alert" title="Dismiss">×</button></div>
-  <header>
-    <a id="markLink" href="index.html" title="Transit Project" aria-label="Transit Project"
-       onclick="window.location.href='index.html'; return false;"><img id="brandMark" src="brand/mark-on-dark.svg" alt="" width="48" height="48"></a>
-    <span class="tag" id="tag">Nearest flight</span>
-    <span class="clock" id="clock">—</span>
-    <button id="logBtn" title="Spotter's log">Log</button>
-    <button id="setBtn" title="Customize">⚙︎</button>
-    <button id="fsBtn" title="Full screen (F)"></button>
-    <a id="planeMapBtn" href="planes.html" title="Live plane map: every plane over the city, flying" onclick="window.location.href='planes.html?city='+CITY; return false;">planes ›</a>
-    <a id="trainMapBtn" href="trains.html" title="Live train map: every train in the city, moving" onclick="window.location.href='trains.html?city='+CITY; return false;">trains ›</a>
-    <a id="tourBtn" href="tour.html" title="Grand Tour — shuffle every city on one live map" onclick="window.location.href=this.href; return false;">tour ›</a>
-    <!-- href is a fallback only: it is rewritten from CITY_CFG.board in boot(). It used to be
-         hardcoded "dc.html", so ANY script error before boot() finished sent you to the DC
-         board instead of the city you came from. Resolve it up front from ?city= instead. -->
-    <a id="boardBtn" href="dc.html" title="Back to the board" onclick="window.location.href=this.href; return false;">‹ board</a>
-    <script>/* set the back-link from ?city= immediately, before any other JS can fail */
-    (function(){try{var m={dc:"dc.html",philly:"philadelphia.html",nj:"newjersey.html",
-      nyc:"nyc.html",boston:"boston.html",amsterdam:"amsterdam.html",la:"losangeles.html",
-      sf:"sanfrancisco.html",zurich:"zurich.html",cologne:"cologne.html",stuttgart:"stuttgart.html",rome:"rome.html",chicago:"chicago.html"};
-      var c=new URLSearchParams(location.search).get("city"), a=document.getElementById("boardBtn");
-      if(a && m[c]) a.setAttribute("href", m[c]);
-      // Only the US systems have a train map.
-      if(/^(amsterdam|zurich|cologne|stuttgart|rome)$/.test(c)) document.getElementById("trainMapBtn").remove();}catch(e){}})();</script>
-  </header>
+  <!-- The shared header (view-switch.css). The row of views fills itself in from
+       ?city= (view-switch.js); More is built around the buttons in #sgActs by
+       sky-glass.js; #apPick takes the title's place in the airport view. -->
+  <div class="vs-bar" role="banner">
+    <a class="vs-mark" href="index.html" aria-label="Transit Project home"><img src="brand/mark-on-dark.svg" alt=""></a>
+    <div class="vs-title"><span class="vs-kick" id="vsKick">Transit Project / Sky</span><span class="vs-name" id="tag">Nearest flight</span><select id="apPick" aria-label="Choose an airport" hidden></select></div>
+    <nav id="views" class="vs-nav" aria-label="Views"></nav>
+    <div id="sgActs">
+      <button type="button" id="logBtn">Spotter’s log</button>
+      <a id="tourBtn" href="tour.html" title="Shuffle every city on one live map">Grand Tour</a>
+      <button type="button" id="fsBtn" title="Full screen (F)" aria-label="Full screen"></button>
+      <button type="button" id="setBtn" class="vs-btn vs-main" title="Settings"><span>Settings</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></button>
+    </div>
+    <button type="button" class="vs-theme"></button>
+    <time id="clock" class="vs-clock"></time>
+  </div>
 
   <div id="settings">
     <div class="panel">
@@ -523,11 +522,16 @@
         <button data-mode="buses">Bus</button>
         <button data-mode="iss">ISS</button>
       </div>
-      <div class="lbl">Theme</div>
+      <div class="lbl">Theme, on every view</div>
       <div class="seg" id="themeSeg">
         <button data-theme="dark">Dark</button>
         <button data-theme="black"><span class="ic">⬛</span>Black</button>
         <button data-theme="day">Day</button>
+      </div>
+      <div class="lbl">Sky layout</div>
+      <div class="seg" id="layoutSeg">
+        <button data-layout="glass">Live map</button>
+        <button data-layout="starfield">Starfield</button>
       </div>
       <div class="lbl">Sky colors</div>
       <div class="seg" id="skySeg">
@@ -629,6 +633,7 @@
           <div class="bar"><div class="fill" id="progFill"></div><div class="dot" id="progDot"></div></div>
           <div class="lbl"><span id="progFlown"></span><span class="pct" id="progPct"></span><span id="progToGo"></span></div>
         </div>
+        <div class="times" id="times" hidden></div>
         <div class="status" id="status"></div>
         <ul class="craft" id="craft" aria-label="About this aircraft" hidden></ul>
       </div>
@@ -650,7 +655,7 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script src="basemap.js?v=4"></script>
+<script src="basemap.js?v=5"></script>
 <script>
 "use strict";
 /* The sky view is shared by all the boards. Which one opened it comes in
@@ -962,6 +967,7 @@ async function lookupRoute(callsign){
    named city reads as fact. */
 function routePlausibleNight(route, pos, alt, loc){
   if(!route || !route.origin || !route.destination || !pos) return false;
+  if(route._sure) return true;
   const O=route.origin, D=route.destination;
   if(typeof O.latitude!=="number" || typeof D.latitude!=="number") return false;
   const oLL={lat:O.latitude, lon:O.longitude}, dLL={lat:D.latitude, lon:D.longitude};
@@ -975,7 +981,7 @@ function routePlausibleNight(route, pos, alt, loc){
 
 function orientRoute(route, pos, track){
   if(!route || !route.origin || !route.destination) return route;
-  if(typeof track!=="number" || !pos) return route;
+  if(route._sure || typeof track!=="number" || !pos) return route;     // _sure: matched to this aircraft by sky-times.js
   const O=route.origin, D=route.destination;
   if(typeof O.latitude!=="number" || typeof D.latitude!=="number") return route;
   const bearTo=t=>{ const r=Math.PI/180;
@@ -1154,14 +1160,14 @@ function initMiniMap(){
   miniMap=L.map("miniMap",{ zoomControl:false, attributionControl:false, dragging:false,
     scrollWheelZoom:false, doubleClickZoom:false, boxZoom:false, keyboard:false, touchZoom:false, fadeAnimation:false })
     .setView([0,0], 3);
-  /* Glass Sky uses the light basemap: it is the whole page there, and the
-     dark one read as a black void with a line on it. Same map as the boards. */
+  /* Light or dark with the rest of the site. The map Sky draws the boards' street
+     map, since there the map is the whole page; the starfield's small one keeps
+     the plain canvas. A change of theme reaches it through window.__skyBase.
+     Not built behind the airport view, which is a whole map of its own: two at
+     once took 20 seconds to draw either. */
   const glassMap=document.documentElement.hasAttribute("data-sky-glass");
-  // Glass Sky: basemap.js's colour set (Esri World Street Map, unfiltered)
-  // ...or the dark one, when the Glass Sky's Dark map switch is on (sky-glass.js
-  // swaps it live through window.__skyBase.setTheme).
-  const darkMap=document.documentElement.hasAttribute("data-sky-dark");
-  window.__skyBase = glassMap ? TBBasemap.add(miniMap, darkMap?"dark":"color", { maxZoom:19 }) : TBBasemap.addDark(miniMap, { maxZoom:19 });
+  window.__skyBase = glassMap ? TBBasemap.addStreets(miniMap, TBTheme.get(), { maxZoom:19,
+    ready:()=>!/[?&]airport=/.test(location.search) }) : TBBasemap.add(miniMap, TBTheme.get(), { maxZoom:19 });
   // live precipitation overlay — quieter under Glass, where the map is the page
   initRadar(miniMap, document.documentElement.hasAttribute("data-sky-glass") ? .32 : .5);
   miniRouteLayer=L.layerGroup().addTo(miniMap);   // endpoints + route line, rebuilt each render
@@ -1813,7 +1819,7 @@ async function producePlane(){
   let eta=`<span class="badge na">en route</span>`;
   if(dLL && a.gs>40){ const mins=Math.round(haversineNm({lat:a.lat,lon:a.lon},dLL)/a.gs*60);
     if(mins>=0&&mins<600){ const arr=cityClock(Date.now()+mins*60000);
-      eta=mins<=1?`<span class="badge ok">landing now</span>`:`<span class="badge ok">≈ ${mins} min · arr ${arr}</span>`; } }
+      eta=mins<=1?`<span class="badge ok">landing now</span>`:`<span class="badge ok eta">≈ ${mins<60?mins+" min":Math.floor(mins/60)+" h "+mins%60+" min"} · arr ${arr}</span>`; } }
   const prog=journeyProgress(oLL, dLL, {lat:a.lat,lon:a.lon});
   // approach mode: on final near a known destination -> add landing runway +
   // surface weather there (METAR). Cached, so usually no extra latency.
@@ -1822,7 +1828,7 @@ async function producePlane(){
     appr=approachChips(await lookupDestWx(dLL), runwayFor(route.destination.icao_code, a.track));
   }
   return { id:"p"+a.hex, nm, unit:"nm", dir:bearingFrom(loc,{lat:a.lat,lon:a.lon}), count:air.length,
-    hex:a.hex, callsign:(a.flight||"").trim(), watched:!!watch,
+    hex:a.hex, reg:a.r||"", callsign:(a.flight||"").trim(), watched:!!watch,
     // every aircraft in range, for the click-to-expand fleet list + mini-map dots
     fleet: air.map(x=>({ t:(x.a.flight||"").trim()||x.a.r||x.a.hex, s:kitOf(x.a).name,
       nm:x.nm, unit:"nm", dir:bearingFrom(loc,{lat:x.a.lat,lon:x.a.lon}),
@@ -3235,6 +3241,7 @@ function render(s){
   // origin/destination, so reading route.from/.to silently yielded nothing).
   // a producer that omits statusHtml used to render the literal text "undefined"
   $("#status").innerHTML = (s.statusHtml || "") + faaChips(s);
+  if(window.TBSkyTimes) TBSkyTimes.show(s);      // on time, early or late (sky-times.js)
 }
 function escapeHtml(s){ return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 
@@ -3249,7 +3256,7 @@ function clearedSubject(){
 
 /* Trains can outlast the 12s refresh, so results can land late and out of order.
    One from a mode you have since left would be drawn, and logged, as the new mode. */
-let tickSeq=0, tickShown=0;
+let tickSeq=0, tickShown=0, firstTries=0, firstTimer=0;
 async function tick(){
   const fn=PRODUCERS[mode]; if(!fn) return;
   const asked=mode, seq=++tickSeq;
@@ -3265,6 +3272,9 @@ async function tick(){
     if(!window.__lastSubject){
       const L=$("#loading"); L.classList.remove("pulse");
       L.textContent="That feed isn't answering. Trying again shortly.";
+      /* Nothing on screen yet: don't wait a whole refresh for a feed that usually
+         answers the second time. Three quick tries, then the ordinary pace. */
+      if(firstTries<3){ clearTimeout(firstTimer); firstTimer=setTimeout(()=>{ if(asked===mode && !window.__lastSubject) tick(); }, 1500*++firstTries); }
     }
     driveLights(null);
   }
@@ -3690,8 +3700,10 @@ function queueFit(){
 }
 window.addEventListener("resize", queueFit);
 function setNightTheme(t){
-  document.documentElement.setAttribute("data-theme", t);
-  localStorage.setItem("nightmode.theme", t);
+  TBTheme.set(t); wearNightTheme(t);
+}
+/* Also run when the header's light/dark button, or another tab, changes it. */
+function wearNightTheme(t){
   document.querySelectorAll("#themeSeg button").forEach(b=>b.classList.toggle("active", b.dataset.theme===t));
   setTheme(localStorage.getItem("nightmode.accent")||"#7db8ff");
 }
@@ -3840,7 +3852,7 @@ try{ if(fsDoc()!==document) fsDoc().addEventListener("webkitfullscreenchange", o
   // browser allows (Chrome --kiosk), else on the first tap/key. A manual exit
   // records nothing, so leaving fullscreen on purpose stays windowed.
   document.addEventListener("click", e=>{
-    const a = e.target.closest && e.target.closest("header a[href]");
+    const a = e.target.closest && e.target.closest(".vs-bar a[href]");
     if(a && fsElement()){ try{ sessionStorage.setItem("kioskFS","1"); }catch(_){} }
   }, true);
   try{ if(sessionStorage.getItem("kioskFS")==="1"){
@@ -3861,16 +3873,14 @@ function boot(){
     if(g) g.onclick=skyUseGps;
     if(i){ i.value = (loc && loc.label && loc.label!=="your location") ? loc.label : "";
            i.addEventListener("keydown", e=>{ if(e.key==="Enter") skySetAddress(); }); } }
-  document.documentElement.setAttribute("data-theme", localStorage.getItem("nightmode.theme")||"dark");
+  TBTheme.onChange(t=>{ wearNightTheme(t); if(window.__skyBase) window.__skyBase.setTheme(t); });
   setTheme(localStorage.getItem("nightmode.accent")||"#7db8ff");
   initSettings();
-  document.querySelectorAll("#themeSeg button").forEach(b=>b.classList.toggle("active", b.dataset.theme===(localStorage.getItem("nightmode.theme")||"dark")));
+  document.querySelectorAll("#themeSeg button").forEach(b=>b.classList.toggle("active", b.dataset.theme===TBTheme.get()));
   document.querySelectorAll("#skySeg button").forEach(b=>b.classList.toggle("active", b.dataset.sky===(sunSkyEnabled()?"on":"off")));
   document.querySelectorAll("#brandSeg button").forEach(b=>b.classList.toggle("active", b.dataset.brand===(brandOn()?"on":"off")));
   document.querySelectorAll("#photoSeg button").forEach(b=>b.classList.toggle("active", b.dataset.photo===photoPace()));
   makeStars();
-  $("#boardBtn").setAttribute("href", CITY_CFG.board);
-  $("#boardBtn").title = `Back to the ${CITY_CFG.cityLabel} board`;
   $("#loclbl").textContent = loc.label ? "near "+loc.label : "";
   clock(); setInterval(clock, 1000);
   updateSunSky(); setInterval(updateSunSky, 60000);
@@ -3922,12 +3932,13 @@ function boot(){
 function safeBoot(){ try{ boot(); }catch(e){ console.error("boot() failed, retrying:", e); setTimeout(()=>{ try{ boot(); }catch(e2){ console.error("boot() retry failed:", e2); } }, 150); } }
 if(document.readyState === "loading"){ document.addEventListener("DOMContentLoaded", safeBoot); } else { safeBoot(); }
 </script>
-<script src="sky-glass.js?v=11" defer></script>
-<script src="sky-airport.js?v=9" defer></script>
-<script src="sky-cams.js?v=7" defer></script>
+<script src="sky-glass.js?v=12" defer></script>
+<script src="sky-times.js?v=1" defer></script>
+<script src="sky-airport.js?v=10" defer></script>
+<script src="sky-cams.js?v=8" defer></script>
 <script src="sky-landmarks.js?v=2" defer></script>
 <script src="sky-motion.js?v=1" defer></script>
-<script src="mascot.js?v=3" defer></script>
-<script src="mascot-buddy.js?v=10" defer></script>
+<script src="mascot.js?v=4" defer></script>
+<script src="mascot-buddy.js?v=11" defer></script>
 </body>
 </html>

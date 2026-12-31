@@ -63,6 +63,7 @@
   "use strict";
 
   if (window.TBBuddy) return;                 // one to a page
+  if (window.TB_CONFIG && TB_CONFIG.mascots === false) return;   // config.js: the one switch
 
   var LS_OFF = "tb.buddyOff";
   var FIRST_MS = 9000;                        // let the board settle before saying hello

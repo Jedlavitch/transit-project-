@@ -23,6 +23,8 @@
 (function () {
   "use strict";
 
+  if (window.TB_CONFIG && TB_CONFIG.mascots === false) return;   // config.js: the one switch
+
   var INK = "#12101A", PAPER = "#FFFCF5", PINK = "#FF3D77", BLUE = "#2F7BFF";
 
   function penguin(w, h) {
