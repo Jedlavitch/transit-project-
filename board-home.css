@@ -525,10 +525,11 @@
 }
 
 /* Out of the way when unused: after a few idle seconds (settings-ui.js sets
-   .tb-glass-idle) every control in the chrome fades out and stops taking
-   clicks, leaving the title, clock and numbers over a clear map. Any mouse
-   move, touch or key brings them straight back; a menu that is open or a
-   control that has focus keeps them up. */
+   .tb-glass-idle) every control in the chrome fades out, leaving
+   the title, clock and numbers over a clear map. Any mouse move, touch or key
+   brings them straight back; a menu that is open or a control that has focus
+   keeps them up. They still take taps while faded: on a touch screen nothing
+   comes before the tap to wake them, so the first one has to count. */
 :root[data-style="glass"] body #app > header > :not(.title):not(.clock):not(.homelink),
 :root[data-style="glass"] #statsToggle,
 :root[data-style="glass"] #map .leaflet-control,
@@ -536,7 +537,7 @@
 :root[data-style="glass"].tb-glass-idle body #app > header:not(:focus-within) > :not(.title):not(.clock):not(.homelink),
 :root[data-style="glass"].tb-glass-idle #statsToggle,
 :root[data-style="glass"].tb-glass-idle #map .leaflet-control:not(.leaflet-control-attribution):not(.leaflet-control-scale),
-:root[data-style="glass"].tb-glass-idle #mapFsBtn{ opacity:0; pointer-events:none }
+:root[data-style="glass"].tb-glass-idle #mapFsBtn{ opacity:0 }
 @media (prefers-reduced-motion:reduce){
   :root[data-style="glass"] body #app > header > *, :root[data-style="glass"] #map .leaflet-control{ transition:none }
 }
