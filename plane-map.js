@@ -331,7 +331,7 @@
   let faa = {}, faaAt = 0;
   async function askFaa() {
     if (document.hidden || Date.now() - faaAt < 180000) return; faaAt = Date.now();
-    try { const j = await json("faa-delays.json?t=" + Math.floor(Date.now() / 120000)); faa = j.ok && TBFaa.fresh(j) ? TBFaa.clean(j.airports) : {}; paintDelays(); paintCard(); } catch (_) {}
+    try { const j = await json("faa-delays.json?t=" + Math.floor(Date.now() / 120000)); const ok = j.ok && TBFaa.fresh(j); faa = ok ? TBFaa.clean(j.airports) : {}; if (!ok) faaAt = 0; paintDelays(); paintCard(); } catch (_) { faaAt = 0; }              // missed: ask again in 30 s, not 3 min
   }
   const delaysAt = code => faa[String(code || "").toUpperCase()] || [];
   const delayHTML = (code, name) => delaysAt(code).slice(0, 2).map(e => '<p class="pl-delay' + (e.severity === "major" ? " major" : "") + '"><b>' + esc(name || code) + "</b> " + esc(e.text) + "</p>").join("");
