@@ -267,6 +267,7 @@
      here, and which end is it pointed at. A wrong city is worse than none. */
   function routeOf(p) {
     const r = routes.get(p.cs); if (!r || !r.o || !p.shown) return null;
+    if (r.sure && Date.now() - r.t < 7200000) return r;                            // from the timetable, matched to this plane
     const leg = nmLL(r.o, r.d), a = nmLL(p.shown, r.o), b = nmLL(p.shown, r.d);
     if (a + b > leg * 1.12 + 40) return null;
     if (p.shown.alt < 10000 && Math.min(a, b) > 60) return null;
@@ -293,7 +294,7 @@
      nearby when the route is not known. Never asked in ambient mode. */
   const times = new Map(); let timesRest = 0; store.set("tb.flightTimes.code", "");
   const boardsFor = p => { const r = routeOf(p), of = c => AIRPORTS.find(a => c && (a.iata === c || a.icao === c)), ends = r ? [of(r.d.code), of(r.o.code)] : [];
-    const near = p.shown.alt < 20000 ? AIRPORTS.map(a => [nmLL(p.shown, a), a]).filter(x => x[0] < 60).sort((x, y) => x[0] - y[0]).slice(0, 3).map(x => x[1]) : [];          // the route on file can be wrong
+    const near = !r || p.shown.alt < 20000 ? AIRPORTS.map(a => [nmLL(p.shown, a), a]).filter(x => x[0] < (r ? 60 : 120)).sort((x, y) => x[0] - y[0]).slice(0, 3).map(x => x[1]) : [];          // the route on file can be wrong
     return [...new Set([...ends, ...near].filter(Boolean).map(a => a.icao))].join(); };
   async function askTimes(p) {
     const at = String((window.TB_CONFIG || {}).flightStatusUrl || "").replace(/\/+$/, ""), t = Date.now(), had = times.get(p.cs + p.hex);
@@ -303,7 +304,9 @@
     try {
       const r = await fetch(at + "/flight?cs=" + encodeURIComponent(p.cs) + "&reg=" + encodeURIComponent(p.reg) + "&hex=" + (/^[0-9a-f]{6}$/i.test(p.hex) ? p.hex : "") + "&air=" + (p.fix.ground ? 0 : 1) + "&ap=" + boardsFor(p)), j = await r.json();
       if (!r.ok || !j.ok) { timesRest = Date.now() + (j.error === "busy" ? 8000 : 60000); times.delete(k); return; }
-      const f = j.flight, end = e => ({ city: e.city, code: e.code, lat: e.lat, lon: e.lon }); times.set(k, { t, f, at: j.at || t });
+      const f = j.flight, end = e => ({ city: e.city, code: e.code, lat: e.lat, lon: e.lon });
+      if (f) [f.from, f.to].forEach(e => { const a = typeof e.lat !== "number" && AIRPORTS.find(x => x.iata === e.code); if (a) { e.lat = a.lat; e.lon = a.lon; } });          // a board leaves out where its own airport is
+      times.set(k, { t, f, at: j.at || t });
       if (f && !f.diverted && [f.from, f.to].every(e => e.city && typeof e.lat === "number" && typeof e.lon === "number")) { routes.set(p.cs, { o: end(f.from), d: end(f.to), t, sure: true }); p.rt = null; }        // matched to this very plane, so it beats the callsign lookup
       if (S.sel === p) paintCard();
     } catch (_) { timesRest = Date.now() + 60000; times.delete(k); }
