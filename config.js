@@ -54,7 +54,7 @@ window.TB_CONFIG = {
   amsLiveUrl:   "",       // ovapi-worker.js
   romeLiveUrl:  "",       // rome-worker.js
   chicagoLiveUrl: "https://cta.jacklemonade2.workers.dev",  // cta-worker.js (Train Tracker key set; Bus Tracker key still to add)
-  flightStatusUrl: "",    // flight-status-worker.js: AeroDataBox times on the plane card (free plan: own screens, planes.html#times=CODE)
+  flightStatusUrl: "https://flighttimes.jacklemonade2.workers.dev",    // flight-status-worker.js: AeroDataBox times on the plane card (free plan: own screens, planes.html#times=CODE)
   flightNotesUrl: "",     // flight-notes-worker.js — Claude-written delay notes on flights (needs an Anthropic API key in the Worker)
 
   /* ---- shared spotter feed --------------------------------------------- */
