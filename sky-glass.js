@@ -505,7 +505,7 @@
   var IDLE_MS = 3500, idleTimer = 0;
   function busy() {
     return ["#settings.show", "#fleetPanel.show", "#logPanel.show", "#sgMore.open"].some(function (s) { return !!$(s); }) ||
-      (!!$(".vs-bar :focus-visible"));
+      (!!$(".vs-bar :focus-visible")) || root.classList.contains("tf-open");
   }
   function sleep() { if (!glass) return; if (busy()) { wake(); return; } root.classList.add("sg-idle"); }
   function wake() {

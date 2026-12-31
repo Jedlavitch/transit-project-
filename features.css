@@ -1,0 +1,33 @@
+/* features.css — the More panel (features.js), the same on every view and the homepage.
+   It names its own colours, so it does not depend on the page it opens over. */
+.tf{ --f-bg:#181B21; --f-well:#0F1115; --f-line:#2C3038; --f-ink:#F7F8FA; --f-muted:#A8AFBA; --f-hover:#242830; --f-pink:#FF3D77;
+  position:fixed; z-index:9000; top:0; right:0; bottom:0; left:0; display:flex; align-items:flex-start; justify-content:center; padding:calc(74px + env(safe-area-inset-top)) 16px 16px; background:rgba(5,7,10,.62); box-sizing:border-box }
+:root[data-theme="black"] .tf{ --f-bg:#0E0F12; --f-well:#000; --f-line:#26282D }
+:root[data-theme="day"] .tf{ --f-bg:#fff; --f-well:#EEF0F3; --f-line:#D6DAE0; --f-ink:#111318; --f-muted:#5B6270; --f-hover:#F0F2F5; background:rgba(17,19,24,.38) }
+.tf[hidden]{ display:none !important }
+.tf *{ box-sizing:border-box }
+.tf-box{ display:flex; flex-direction:column; width:100%; max-width:1000px; max-height:100%; border:1px solid var(--f-line); border-radius:12px; background:var(--f-bg); color:var(--f-ink); overflow:hidden;
+  font:14px/1.4 "IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; letter-spacing:0; text-align:left }
+.tf-head{ display:flex; align-items:center; gap:12px; flex:none; padding:14px 14px 14px 20px; border-bottom:1px solid var(--f-line) }
+.tf .tf-head h2{ flex:1; margin:0; padding:0; border:0; color:var(--f-ink); font:800 20px/1.2 "Archivo","Helvetica Neue",Arial,sans-serif; letter-spacing:-.025em; text-transform:none }
+.tf input.tf-find{ flex:0 1 260px; min-width:0; height:42px; margin:0; padding:0 13px; border:1px solid var(--f-line); border-radius:8px; background:var(--f-well); color:var(--f-ink); font:inherit; font-size:16px; -webkit-appearance:none; appearance:none; box-shadow:none }
+.tf input.tf-find::placeholder{ color:var(--f-muted); opacity:1 }
+.tf button.tf-x{ flex:none; width:42px; height:42px; min-height:0; margin:0; padding:0; border:1px solid var(--f-line); border-radius:8px; background:none; color:var(--f-ink); font:400 24px/1 "IBM Plex Sans",Arial,sans-serif; cursor:pointer }
+.tf button.tf-x:hover{ border-color:var(--f-pink) }
+.tf-list{ flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding:4px 12px 16px }
+.tf .tf-list h3{ display:flex; align-items:center; gap:7px; margin:16px 8px 6px; padding:0; border:0; color:var(--f-ink); font:600 13px/1.3 "IBM Plex Sans",Arial,sans-serif; letter-spacing:0; text-transform:none }
+.tf .tf-list h3::before{ content:""; width:3px; height:12px; border-radius:2px; background:var(--f-pink) }
+.tf-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr)); gap:2px 6px }
+.tf a.tf-item{ display:flex; align-items:center; gap:13px; min-height:58px; margin:0; padding:8px; border:0; border-radius:8px; background:none; color:var(--f-ink); text-decoration:none; opacity:1; box-shadow:none }
+.tf a.tf-item:hover{ background:var(--f-hover) }
+.tf a.tf-item svg{ flex:none; width:40px; height:40px; padding:9px; border:1px solid var(--f-line); border-radius:8px; background:var(--f-well); fill:none; stroke:currentColor; stroke-width:1.700; stroke-linecap:round; stroke-linejoin:round }
+.tf a.tf-item:hover svg{ border-color:var(--f-pink) }
+.tf a.tf-item span{ min-width:0 }.tf a.tf-item b{ display:block; font-size:15px; font-weight:600; line-height:1.3 }.tf a.tf-item small{ display:block; color:var(--f-muted); font-size:13px; line-height:1.35 }
+.tf a.tf-item:focus-visible, .tf button.tf-x:focus-visible, .tf input.tf-find:focus-visible{ outline:2px solid var(--f-pink); outline-offset:-1px }
+.tf-none{ margin:26px 8px; color:var(--f-muted) }
+.tf-flash{ outline:3px solid #FF3D77 !important; outline-offset:2px }
+@media(max-width:600px){
+  .tf{ padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom)) }
+  .tf-head{ flex-wrap:wrap; gap:10px; padding:12px 12px 12px 16px }.tf input.tf-find{ order:3; flex:1 0 100% }
+  .tf a.tf-item{ min-height:54px }
+}

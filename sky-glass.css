@@ -167,7 +167,7 @@
 /* "Hide flight details" / H: just the map and the plane, and the header while you
    use it. A faded button still takes the first tap, as on the boards. */
 :root[data-sky-glass].sg-bare #flight, :root[data-sky-glass].sg-bare #loading{ visibility:hidden }
-:root[data-sky-glass] .vs-bar > *{ transition:opacity .45s ease } :root[data-sky-glass].sg-bare.sg-idle:not(.sg-airport-on) .vs-bar > *:not(.vs-clock){ opacity:0 } :root[data-sky-glass].sg-bare.sg-idle:not(.sg-airport-on) .vs-show{ opacity:0 }
+:root[data-sky-glass] .vs-bar > *{ transition:opacity .45s ease } :root[data-sky-glass].sg-bare.sg-idle:not(.sg-airport-on) .vs-bar > *:not(.vs-clock){ opacity:0 } :root[data-sky-glass].sg-bare.sg-idle:not(.sg-airport-on) .vs-show{ display:flex; opacity:.8 }
 @media(prefers-reduced-motion:reduce){ :root[data-sky-glass] .vs-bar > *, :root[data-sky-glass] body > #miniMap .leaflet-control-zoom{ transition:none } }
 
 /* ---- the map ------------------------------------------------------------------- */

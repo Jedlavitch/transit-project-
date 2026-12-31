@@ -1216,7 +1216,7 @@
      Not while a menu is open or the Settings panel is showing. */
   var IDLE_MS = 3500, timer = 0;
   function busy() {
-    if (document.querySelector(".tb-board-views[open]")) return true;
+    if (document.querySelector(".tb-board-views[open]") || root.classList.contains("tf-open")) return true;
     var setup = document.getElementById("setup");
     return !!(setup && setup.offsetParent !== null && getComputedStyle(setup).display !== "none");
   }

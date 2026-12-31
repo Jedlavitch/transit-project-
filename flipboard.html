@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="theme.css?v=37" />
-<script src="settings-ui.js?v=21" defer></script>
+<script src="settings-ui.js?v=22" defer></script>
 <!-- NOT deferred, and first: it wraps window.fetch, so it has to be in place
      before any other script can start a feed. Deferred would run after the
      page's own inline code had already begun fetching. -->
@@ -932,9 +932,9 @@ async function collectRailRows(count){
   }catch(e){ return []; }
 }
 /* WMATA Metrobus (Bethesda only) */
-let wmataBusStopsCache=null;
+let wmataBusStopsCache=null, wmataBusRest=0;        // when Metro's bus arrivals service is down, leave it alone for a minute
 async function collectBusRows(count){
-  const key=loadUrl(CITY_CFG.lsWmataKey); if(!key) return [];
+  const key=loadUrl(CITY_CFG.lsWmataKey); if(!key || Date.now()<wmataBusRest) return [];
   try{
     if(!wmataBusStopsCache){
       const data=await getJSON(`https://api.wmata.com/Bus.svc/json/jStops?Lat=${loc.lat}&Lon=${loc.lon}&Radius=1000&api_key=${encodeURIComponent(key)}`, 12000);
@@ -944,7 +944,8 @@ async function collectBusRows(count){
     const rows=[];
     for(const stop of wmataBusStopsCache){
       if(rows.length>=count) break;
-      let pred={}; try{ pred=await getJSON(`https://api.wmata.com/NextBusService.svc/json/jPredictions?StopID=${stop.StopID}&api_key=${encodeURIComponent(key)}`, 10000); }catch(e){}
+      let pred={}; try{ pred=await getJSON(`https://api.wmata.com/NextBusService.svc/json/jPredictions?StopID=${stop.StopID}&api_key=${encodeURIComponent(key)}`, 8000); feedsDown.delete("Metrobus"); }
+      catch(e){ wmataBusRest=Date.now()+60000; feedsDown.add("Metrobus"); break; }        // the service, not this stop: asking the next one waits just as long
       (pred.Predictions||[]).slice(0,3).forEach(p=>{
         rows.push({ sortMin:p.Minutes<=0?0:p.Minutes, etaMin:p.Minutes<=0?0:p.Minutes,
           time:p.Minutes<=0?"NOW":`${p.Minutes} MIN`,
@@ -1267,7 +1268,11 @@ const SYSTEM_DEFS_BY_CITY = {
   ],
 };
 const SYSTEM_DEFS = SYSTEM_DEFS_BY_CITY[CITY];
-async function collectAllRows(){
+/* One slow feed must not hold back the rest. Rows are kept per system: after a
+   moment the board is drawn from what has arrived, and again as each other feed
+   answers. A feed still out keeps its last rows, but only while they are true. */
+const feedsDown=new Set(), feedRows={};
+async function collectAllRows(onPart){
   /* A metro skin may declare the systems its real signage carries (`only`).
      Applied here rather than in the renderer so the other systems are never
      fetched or sorted in the first place — filtering after the ROW_COUNT cut
@@ -1275,9 +1280,21 @@ async function collectAllRows(){
      platform sign with visible holes in it. */
   const permitted = (STYLE==="metro" && SKIN && SKIN.only) ? new Set(SKIN.only) : null;
   const active=SYSTEM_DEFS.filter(sys=>systemVisible(sys.id) && (!permitted || permitted.has(sys.id)));
-  const results=await Promise.all(active.map(sys=>sys.collect()));
+  const fresh=new Set();
+  let early=false, again=0;
+  const part=()=>{ const rows=pickRows(active, fresh); if(rows.length){ try{ onPart(rows); }catch(e){} } };
+  const timer=onPart ? setTimeout(()=>{ early=true; part(); }, Object.keys(feedRows).length ? 3000 : 1200) : 0;
+  await Promise.all(active.map(async sys=>{
+    let rows=[]; try{ rows=await sys.collect() || []; }catch(e){}
+    feedRows[sys.id]={ t:Date.now(), rows }; fresh.add(sys.id);
+    if(early){ clearTimeout(again); again=setTimeout(part, 400); }
+  }));
+  clearTimeout(timer); clearTimeout(again);
+  return pickRows(active, fresh);
+}
+function pickRows(active, fresh){
   const rows=[];
-  active.forEach((sys,i)=>{ results[i].forEach(r=>{
+  active.forEach(sys=>{ const had=feedRows[sys.id]; if(!had || !fresh.has(sys.id) && Date.now()-had.t>45000) return; had.rows.forEach(r=>{
     r.logo=sys.logo;
     r.logoImg = sys.logoImgFn ? sys.logoImgFn(r) : LOGO_URLS[sys.id];
     rows.push(r);
@@ -2045,17 +2062,28 @@ function renderRows(rows){
   }
 }
 
-async function tick(){
+let tickNo=0, ticking=0;
+async function tick(timed){
+  if(timed===true && ticking && Date.now()-ticking<60000) return;       // the last round is still waiting on a feed
+  const mine=++tickNo, name=CITY_CFG.board.replace(".html",""); ticking=Date.now();
+  const live=()=>"live — "+name+(feedsDown.size ? " · "+[...feedsDown].join(", ")+" not answering" : "");
   $("#statusText").textContent="updating…";
   try{
-    const rows=await collectAllRows();
+    const rows=await collectAllRows(STYLE==="cta" ? null : part=>{
+      if(mine!==tickNo) return;
+      if(STYLE==="septa") renderSepta(part); else renderRows(part);
+      $("#statusText").textContent=live();
+    });
+    if(mine!==tickNo) return;
     if(STYLE==="septa"){ await refreshSeptaLive(); renderSepta(rows); }
     else if(STYLE==="cta") await renderCta();
     else renderRows(rows);
-    $("#statusText").textContent="live — "+CITY_CFG.board.replace(".html","");
+    $("#statusText").textContent=live();
   }catch(e){
-    $("#statusText").textContent="update failed, retrying…";
+    if(mine===tickNo) $("#statusText").textContent="update failed, retrying…";
   }
+  if(mine!==tickNo) return;
+  ticking=0;
   $("#updated").textContent="updated "+cityClock(Date.now());
 }
 /* The CITY's clock, not the viewer's -- this board is read from anywhere but
@@ -2217,7 +2245,7 @@ function boot(){
   $("#boardBtn").title = `Back to the ${CITY_CFG.cityLabel} board`;
   $("#loclbl").textContent = loc.label ? "near "+loc.label : "";
   clock(); setInterval(clock, 1000);
-  tick(); setInterval(tick, 20000);
+  tick(); setInterval(()=>tick(true), 20000);
 }
 function safeBoot(){ try{ boot(); }catch(e){ console.error("boot() failed, retrying:", e); setTimeout(()=>{ try{ boot(); }catch(e2){ console.error("boot() retry failed:", e2); } }, 150); } }
 if(document.readyState === "loading"){ document.addEventListener("DOMContentLoaded", safeBoot); } else { safeBoot(); }

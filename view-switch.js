@@ -158,7 +158,36 @@
       if (a.getAttribute("data-view") === here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
   }
+  /* ---- More -------------------------------------------------------------------
+     One button, on every view, just before Settings or full screen: every feature
+     in one panel (features.js, fetched after the page or on the first press). The
+     boards and Sky bring their own button; the maps are given one here. If the
+     panel cannot be fetched, a board's own menu still opens. */
+  var asked = null, FEATURES = "features.js?v=1", FEATURES_CSS = "features.css?v=1";
+  function features() {
+    return asked || (asked = Promise.all([["link", "href", FEATURES_CSS], ["script", "src", FEATURES]].map(function (x) {
+      return new Promise(function (ok, no) { var el = document.createElement(x[0]); if (x[0] === "link") el.rel = "stylesheet"; el[x[1]] = x[2]; el.onload = ok; el.onerror = no; document.head.appendChild(el); });
+    })).catch(function (e) { asked = null; throw e; }));
+  }
+  var letThrough = false;
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".vs-bar .vs-open"); if (!b || letThrough) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    features().then(function () { TBFeatures.open(b); }, function () { letThrough = true; b.click(); letThrough = false; });
+  }, true);
+  function moreBtn() {
+    var full = document.querySelector(".vs-bar .vs-full");
+    if ((page === "trains" || page === "planes") && full && !document.querySelector(".vs-bar .vs-open")) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "vs-btn vs-open"; b.textContent = "More"; full.parentNode.insertBefore(b, full);
+    }
+    [].forEach.call(document.querySelectorAll(".vs-bar .vs-open"), function (b) { b.setAttribute("aria-haspopup", "dialog"); b.setAttribute("aria-expanded", "false"); b.title = "Every feature, in one place"; });
+  }
+  if (/[?&]open=/.test(location.search)) features().catch(function () {});
+  else addEventListener("load", function () { setTimeout(function () { features().catch(function () {}); }, 2500); });
+
   window.TBViewSwitch = paint;
+  window.TBViewSwitch.page = function () { return page; };
+  window.TBViewSwitch.now = function () { return CITIES[board] ? CITIES[fromNJ ? "newjersey" : board][0] : ""; };
   // Sky says which of its two views is up.
   window.TBViewSwitch.at = function (view) { here = view; mark(); };
 
@@ -173,5 +202,5 @@
   function ready() { dress(); if (page === "sky") paint(city || "dc"); else if (page === "board" && city) paint(city); }
   window.TBViewSwitch.here = ready;
   window.TBViewSwitch.bar = setBar;
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { ready(); showTab(); }); else { ready(); showTab(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { ready(); showTab(); moreBtn(); }); else { ready(); showTab(); moreBtn(); }
 })();

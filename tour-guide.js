@@ -153,7 +153,7 @@
     {
       el: ".tb-board-views > summary",
       title: "More",
-      body: "City ideas, saved places and full screen are in here, with the displays you can leave up on a TV.",
+      body: "Every feature is in here, on every page: search for one, or look through the list. Your commute, the Grand Tour, displays for a TV and more.",
     },
     {
       el: "#settingsBtn",

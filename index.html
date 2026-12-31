@@ -80,7 +80,7 @@
 <div class="wrap">
   <header class="site-header">
     <a class="brand" href="index.html" aria-label="Transit Project — home"><img class="brandmark" data-theme-mark src="brand/mark-on-dark.svg" width="44" height="44" alt=""><span class="brand-type"><span class="wordmark">Transit Project</span></span></a>
-    <nav aria-label="Main navigation"><a href="#whats-new">What’s new</a><a href="#cities">Cities</a><a href="#views">Views</a><a href="#faq">FAQ</a></nav>
+    <nav aria-label="Main navigation"><a href="#whats-new">What’s new</a><a href="#cities">Cities</a><a href="#views">Views</a><a href="tv.html" data-all-features>All features</a><a href="#faq">FAQ</a></nav>
     <div class="header-actions"><div class="theme-switch" role="group" aria-label="Homepage appearance"><button type="button" data-home-theme="dark" aria-label="Dark mode" aria-pressed="true" title="Use dark mode"><svg><use href="#icon-moon"></use></svg><span>Dark</span></button><button type="button" data-home-theme="light" aria-label="Light mode" aria-pressed="false" title="Use light mode"><svg><use href="#icon-sun"></use></svg><span>Light</span></button></div><a class="acct" id="navAccount" href="profile.html?from=index.html" aria-label="Your account" title="Your licence, devices and sign-in"><span class="av" id="navAvatar" aria-hidden="true"></span><span id="navAccountLabel">Your account</span></a><a class="header-cta" id="navBuy" href="buy.html">Get a license ↗</a></div>
   </header>
   <main id="main">
@@ -172,7 +172,7 @@
     </section>
     <section class="city-section" id="cities" aria-labelledby="cityCount"><div class="section-top"><div><p class="eyebrow"><span class="section-index">02</span> The city directory</p><h2 id="cityCount">Thirteen cities</h2></div><p class="sub">Choose a city to open its live board.</p></div><div class="directory-bar"><span>SELECT YOUR CITY</span><span>LOCAL RAIL / ROAD / AIR</span><span>OPEN BOARD ↗</span></div><div class="cities" id="cityGrid"></div></section>
     <section class="getting-started" id="start" aria-labelledby="startTitle"><div class="section-top"><div><p class="eyebrow"><span class="section-index">03</span> Bring your city online</p><h2 id="startTitle">From browser<br>to <span class="pink-ink">command center.</span></h2></div><p class="sub">Use hardware you already own. Customize your view. Let the city do the moving.</p></div><div class="steps"><div class="step"><span class="n">01<span></span></span><svg class="step-icon"><use href="#icon-scope"></use></svg><h3>Find your city.</h3><p>Open a board to explore its map, nearby departures, and aircraft. No installation required.</p><a href="#cities">Choose a city ↗</a></div><div class="step"><span class="n">02<span></span></span><svg class="step-icon"><use href="#icon-network"></use></svg><h3>Tune your signal.</h3><p>Set your location. Choose your panels, theme, and design. Each city remembers its own setup.</p><span class="step-note">One board. Your way.</span></div><div class="step"><span class="n">03<span></span></span><svg class="step-icon"><use href="#icon-rail"></use></svg><h3>Go full screen.</h3><p>Give a tablet, TV, laptop, or Raspberry Pi a new purpose. Bookmark your board and leave it running.</p><a href="tv.html">Set up your display ↗</a></div></div></section>
-    <section id="views" aria-labelledby="viewsTitle"><div class="section-top"><div><p class="eyebrow"><span class="section-index">04</span> Beyond the board</p><h2 id="viewsTitle">Change the view.<br><span class="blue-ink">Keep the connection.</span></h2></div><p class="sub">Follow a flight. Scan the whole network. Log a sighting. There’s more than one way to watch your city.</p></div><div class="views" id="viewGrid"></div></section>
+    <section id="views" aria-labelledby="viewsTitle"><div class="section-top"><div><p class="eyebrow"><span class="section-index">04</span> Beyond the board</p><h2 id="viewsTitle">Change the view.<br><span class="blue-ink">Keep the connection.</span></h2></div><p class="sub">Follow a flight. Scan the whole network. Log a sighting. There’s more than one way to watch your city. <a href="tv.html" data-all-features>See every feature</a></p></div><div class="views" id="viewGrid"></div></section>
     <section id="pricing">
     <h2>Pricing</h2>
     <p class="sub">Every board above is fully usable right now. A license removes the evaluation
@@ -636,7 +636,7 @@ setTimeout(paintAccountChip, 1500);
   });
 })();
 </script>
-<script src="homepage.js?v=5" defer></script>
+<script src="homepage.js?v=6" defer></script>
 <script src="homepage-features.js?v=2" defer></script>
 </body>
 </html>

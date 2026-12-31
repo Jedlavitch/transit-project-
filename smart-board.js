@@ -81,6 +81,11 @@
     note.textContent=active() ? "Active alerts stay visible. Other useful panels rotate every 20 seconds; empty or quiet extras rest. Hover or focus a panel to hold it. You can keep up to two panels on screen." : picking() ? "Only the boxes you chose are shown, in every screen size. Change them from Customize on the board." : prefs.mode === "smart" ? "Smart rotation starts on tablet and desktop widths. Phone screens keep their full readable lists." : "Every enabled panel is shown. The board can scroll when space is tight.";
     settings.querySelector(".sb-reasons").textContent=Object.keys(reasons).map(function(id){var c=document.getElementById(id);return (c?label(c):id)+": "+reasons[id];}).join(" · ");
   }
+  /* The box somebody asked More for (features.js): on screen for the next minute
+     whatever the layout is doing, then back to its turn. Nothing is saved. */
+  var guest="", guestUntil=0;
+  function visiting(c){return c.id===guest && Date.now()<guestUntil;}
+  function bring(id){guest=id;guestUntil=Date.now()+60000;update();requestAnimationFrame(refit);setTimeout(function(){if(guest===id && Date.now()>=guestUntil){guest="";update();}},60500);}
   function update() {
     if (!box || updating) return;
     updating=true;
@@ -91,7 +96,7 @@
       var pickedShown=0, offered=choosable();
       all.forEach(function(c){
         var keep=prefs.picked.indexOf(c.id)>=0;
-        c.classList.remove("sb-alert"); c.classList.toggle("sb-resting",!keep);
+        c.classList.remove("sb-alert"); c.classList.toggle("sb-resting",!keep && !visiting(c));
         if(keep && offered.indexOf(c)>=0) pickedShown++;
       });
       bar.querySelector(".sb-status").textContent="My boxes · "+pickedShown+" of "+offered.length;
@@ -103,7 +108,7 @@
     }
     [].slice.call(ctl.querySelectorAll("[data-sb-turn],.sb-pause")).forEach(function(b){b.hidden=false;});
     if (!on) {
-      all.forEach(function(c){c.classList.remove("sb-alert"); c.classList.toggle("sb-resting", prefs.mode==="smart" && prefs.excluded.indexOf(c.id)>=0);});
+      all.forEach(function(c){c.classList.remove("sb-alert"); c.classList.toggle("sb-resting", prefs.mode==="smart" && prefs.excluded.indexOf(c.id)>=0 && !visiting(c));});
       bar.querySelector(".sb-status").textContent=prefs.mode==="smart"?"All boxes · rotation starts on wider screens":"All boxes";
       bar.querySelector(".sb-status").title="Choose Customize to pick exactly which boxes show.";
       [].slice.call(ctl.querySelectorAll("[data-sb-turn],.sb-pause")).forEach(function(b){b.hidden=true;});
@@ -117,10 +122,10 @@
       /* Unticked in Customize while on Smart rotate: out of the rotation, and
          that wins over "urgent" too — an active alert used to force the
          Service alerts box back on however many times you turned it off. */
-      if(prefs.excluded.indexOf(c.id)>=0){ c.classList.remove("sb-alert"); reasons[c.id]="Turned off in Customize"; return; }
+      if(prefs.excluded.indexOf(c.id)>=0 && !visiting(c)){ c.classList.remove("sb-alert"); reasons[c.id]="Turned off in Customize"; return; }
       var a=activity(c), pinned=prefs.pins.indexOf(c.id)>=0;
       c.classList.toggle("sb-alert",!!a.urgent);
-      if(a.urgent || pinned || c.contains(document.activeElement)) fixed.push(c);
+      if(a.urgent || pinned || visiting(c) || c.contains(document.activeElement)) fixed.push(c);
       else if(a.show) eligible.push(c);
       else {reasons[c.id]=a.why;if(a.departure)waiting.push(c);}
     });
@@ -253,7 +258,7 @@
     addEventListener("storage",function(e){if(e.key===key || e.key===null){prefs=read();update();}});
     setInterval(function(){buildSettings();if(active() && pages>1){if(held())lastTurn=Date.now();else if(Date.now()-lastTurn>=20000)turn(1);}},1000);
     buildSettings();update();
-    window.TBSmartBoard={refresh:update};
+    window.TBSmartBoard={refresh:update,bring:bring};
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();

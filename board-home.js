@@ -125,7 +125,7 @@
       if (shift) links.style.transform = "translateX(" + shift / scale + "px)";
     }
     views.addEventListener("toggle", function () { summary.setAttribute("aria-expanded", String(views.open)); document.documentElement.classList.toggle("tb-views-open", views.open); position(); });
-    summary.addEventListener("keydown", function (e) { if (e.key === "ArrowDown") { e.preventDefault(); views.open = true; position(); var first = links.querySelector("button,a"); if (first) first.focus(); } });
+    summary.addEventListener("keydown", function (e) { if (e.key === "ArrowDown") { e.preventDefault(); summary.click(); } });
     links.addEventListener("keydown", function (e) {
       var list = [].slice.call(links.querySelectorAll("button,a")).filter(function (x) { return x.offsetParent; }), at = list.indexOf(document.activeElement), next;
       if (at < 0) return;

@@ -91,3 +91,20 @@
 
   bindPreviews('data-preview', 'previewImage', 'previewLink', 'previewLocation', 'previewOpen');
 }());
+
+/* Every feature, in the panel the city pages open from More (features.js).
+   The links go to the TV menu if it cannot be fetched. */
+(function () {
+  'use strict';
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('[data-all-features]');
+    if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (window.TBFeatures) { TBFeatures.open(link); return; }
+    var css = document.createElement('link'), js = document.createElement('script'), left = 2;
+    function done() { if (!--left) TBFeatures.open(link); }
+    css.rel = 'stylesheet'; css.href = 'features.css?v=1'; js.src = 'features.js?v=1';
+    css.onload = js.onload = done; css.onerror = js.onerror = function () { location.href = link.href; };
+    document.head.appendChild(css); document.head.appendChild(js);
+  });
+})();

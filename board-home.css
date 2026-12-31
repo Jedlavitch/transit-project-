@@ -541,7 +541,7 @@
 /* The bar stays put, so nothing you might want to press has to be found first.
    Only "Hide info" (H) lets it fade with everything else, as in Sky. */
 :root[data-style="glass"] #app > .vs-bar > *{ transition:opacity .45s ease }
-:root[data-style="glass"].tb-glass-bare.tb-glass-idle #app > .vs-bar:not(:focus-within) > *{ opacity:0 } .tb-glass-bare.tb-glass-idle .vs-show:not(:focus-visible){ opacity:0 }
+:root[data-style="glass"].tb-glass-bare.tb-glass-idle #app > .vs-bar:not(:focus-within) > *{ opacity:0 } /* the way back stays, small */ :root[data-style="glass"].tb-glass-bare.tb-glass-idle .vs-show{ display:flex; opacity:.8 }
 @media(prefers-reduced-motion:reduce){ :root[data-style="glass"] #app > .vs-bar > *{ transition:none } }
 
 /* ---- the More menu ---------------------------------------------------------- */
