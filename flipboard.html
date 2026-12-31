@@ -10,6 +10,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#000000" />
 <title>Departure Board</title>
+<script src="full-screen.js?v=1"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@600;700&display=swap" rel="stylesheet">
@@ -464,7 +465,7 @@
       });
     });
 }catch(e){}})();</script>
-<script src="screen-lock.js?v=2" defer></script>
+<script src="screen-lock.js?v=3" defer></script>
 </head>
 <body>
   <header>
@@ -481,7 +482,7 @@
     <span class="datestr" id="datestr"></span>
     <span class="clock" id="clock">—</span>
     <button id="setBtn" title="Customize">⚙︎</button>
-    <button id="fsBtn" title="Full screen (F)">⤢</button>
+    <button id="fsBtn" class="tb-full"></button>
     <!-- href is a fallback only (rewritten from CITY_CFG.board later); resolve it from ?city=
          up front so a script error can never bounce you to the DC board. -->
     <a id="boardBtn" href="dc.html" title="Back to the board" onclick="window.location.href=this.href; return false;">‹ board</a>
@@ -2120,7 +2121,7 @@ function hintFS(){
 }
 function initFullscreen(){
   $("#fsBtn").onclick=toggleFullscreen;
-  document.addEventListener("keydown", e=>{ if((e.key==="f"||e.key==="F") && !/^(input|textarea)$/i.test(e.target.tagName)) toggleFullscreen(); });
+  document.addEventListener("keydown", e=>{ if((e.key==="f"||e.key==="F") && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(input|textarea|select)$/i.test(e.target.tagName)) toggleFullscreen(); });
   // Keep kiosk fullscreen across the ‹ board nav link: remember it when a nav
   // link is clicked while fullscreen (capture phase, before it navigates), then
   // re-enter on the destination page -- immediately where the browser allows

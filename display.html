@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#12101A">
 <title>Transit Project — TV display</title>
+<script src="full-screen.js?v=1"></script>
 <link rel="icon" type="image/svg+xml" href="brand/favicon.svg">
 <link rel="stylesheet" href="display.css?v=1">
 <script src="polyfills.js?v=1"></script>
@@ -12,7 +13,7 @@
 <script src="projector-cities.js?v=1" defer></script>
 <script src="city-icons.js?v=2" defer></script>
 <script src="tv-connect-core.js?v=3" defer></script>
-<script src="display.js?v=1" defer></script>
+<script src="display.js?v=2" defer></script>
 </head>
 <body>
 <iframe id="displayFrame" title="Your selected Transit Project display" allow="fullscreen; geolocation; autoplay" allowfullscreen></iframe>
@@ -22,7 +23,7 @@
   <h2 id="displayMethodTitle">Ready for your TV</h2>
   <ol id="displaySteps"></ol>
   <p class="display-note" id="displayNote"></p>
-  <div class="display-actions"><button type="button" id="displayHide">Hide setup</button><button type="button" id="displayFullscreen">Full screen</button></div>
+  <div class="display-actions"><button type="button" id="displayHide">Hide setup</button><button type="button" id="displayFullscreen" class="tb-full"></button></div>
   <p id="displayStatus" role="status" aria-live="polite"></p>
   <a id="displayDirect">Open the display directly ↗</a>
 </aside>

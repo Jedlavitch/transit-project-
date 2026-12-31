@@ -667,11 +667,13 @@
     stationsAt.forEach(s => { if (s.keys.every(k => S.off.has(k))) return; const q = map.project([s.lon, s.lat]), m = Math.hypot(q.x - p.x, q.y - p.y); if (m < near) { near = m; best = s; } });
     return best;
   }
-  const fold = open => { document.body.classList.toggle("tl-open", open); $("#fold").setAttribute("aria-expanded", String(open)); };
+  const phone = () => innerWidth <= 760;
+  const fold = open => { document.body.classList.toggle("tl-open", open); const f = $("#fold"); f.setAttribute("aria-expanded", String(open)); f.textContent = open ? "Hide list" : "Lines"; };
+  const foldHome = () => fold(!phone() && store.get("tb.trains.list") !== "off");      // open on a big screen, unless they put it away
   function onClick(e) {
     const r = trainAt(e.point), s = r ? null : stationAt(e.point);
     S.sel = r; S.follow = false; S.station = s ? { sys: s.sys, i: s.i, name: s.name } : null;
-    paintCard(); if (S.sel || S.station) fold(false);
+    paintCard(); if ((S.sel || S.station) && phone()) fold(false);
   }
 
   /* ---------- the panels -------------------------------------------------- */
@@ -776,7 +778,8 @@
     $("#livebtn").onclick = () => setLapse(false);
     $("#lapse").onclick = () => setLapse(true);
     $("#scrub").oninput = e => { const day = serviceDay(now(), S.data.tz, 0); S.scrubbing = Date.now(); S.simAt = day.t0 + e.target.value * 60; S.simWall = performance.now(); refresh(); };
-    $("#fold").onclick = () => fold(!document.body.classList.contains("tl-open"));
+    $("#fold").onclick = () => { const open = !document.body.classList.contains("tl-open"); fold(open); if (!phone()) store.set("tb.trains.list", open ? "on" : "off"); };
+    foldHome(); let small = phone(); addEventListener("resize", () => { if (small !== phone()) { small = phone(); foldHome(); } });
     addEventListener("keydown", e => { if (e.key === "Escape") { S.sel = S.station = null; S.follow = false; paintCard(); } });
     document.addEventListener("visibilitychange", () => { if (!document.hidden && S.data) { S.runs.forEach(r => { r.shown = null; }); refresh(); poll(S.token); } });
     setInterval(() => poll(S.token), POLL_MS);
@@ -803,13 +806,15 @@
   // After its nightly restart a full-screen board runs in a frame (kiosk-reload.js); the outer page owns full screen.
   const fsDoc = () => { try { if (window.top !== window && window.top.document) return window.top.document; } catch (_) {} return document; };
   const fsEl = () => fsDoc().fullscreenElement || fsDoc().webkitFullscreenElement;
-  const paintFs = () => { document.querySelectorAll("[data-full]").forEach(b => { b.textContent = fsEl() ? "Leave full screen" : "Full screen"; }); };
+  addEventListener("keydown", e => {      // F, as on the boards and Sky
+    if ((e.key !== "f" && e.key !== "F") || e.metaKey || e.ctrlKey || e.altKey || e.repeat || /^(input|textarea|select)$/i.test(e.target.tagName)) return;
+    fullscreen();
+  });
   function fullscreen(on) {
     const doc = fsDoc(), root = doc.documentElement, want = on == null ? !fsEl() : on; if (want === !!fsEl()) return;
     const f = want ? root.requestFullscreen || root.webkitRequestFullscreen : doc.exitFullscreen || doc.webkitExitFullscreen;
     try { const p = f && f.call(want ? root : doc); if (p && p.catch) p.catch(() => {}); } catch (_) {}
   }
-  ["fullscreenchange", "webkitfullscreenchange"].forEach(k => { document.addEventListener(k, paintFs); if (fsDoc() !== document) fsDoc().addEventListener(k, paintFs); }); paintFs();
   if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) document.documentElement.classList.add("no-fs");
   /* What train-show.js drives, and handy from the console. */
   window.TBTrains = { state: S, carsOf, carShort, carLine, CITIES, now, target, setLapse, open, refresh, draw, applyFilter, fullscreen, inFull: () => !!fsEl(), serviceDay, clock, wait, badge, label, esc, zoomFor, store, isLive, map: () => map, stations: () => stationsAt, pointAt, startOf, endOf, paintLook };

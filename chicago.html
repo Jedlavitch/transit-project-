@@ -10,15 +10,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <!-- [CITY-SETUP] page title -->
 <title>Chicago Live Transit Project</title>
+<script src="full-screen.js?v=1"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 <link rel="stylesheet" href="theme.css?v=37" />
-<link rel="stylesheet" href="view-switch.css?v=1" />
+<link rel="stylesheet" href="view-switch.css?v=2" />
 <link rel="stylesheet" href="board-designs.css?v=1" />
 <link rel="stylesheet" href="city-shortcuts.css?v=2" />
 <link rel="stylesheet" href="city-board.css?v=1" />
 <script src="city-preferences.js?v=3"></script>
-<script src="view-switch.js?v=2"></script>
+<script src="view-switch.js?v=3"></script>
 <script src="city-shortcuts-data.js?v=3" defer></script>
 <script src="city-shortcuts.js?v=3" defer></script>
 <script src="city-board.js?v=1" defer></script>
@@ -58,7 +59,7 @@
 <script src="tour-guide.js?v=4" defer></script>
 <script src="worker-health.js?v=1"></script>
 <script src="fit-cards.js?v=26" defer></script>
-<script src="screen-lock.js?v=2" defer></script>
+<script src="screen-lock.js?v=3" defer></script>
 <script src="atlasrows.js?v=1" defer></script>
 <script src="locpicker.js?v=1" defer></script>
 <script src="feedback.js?v=5" defer></script>
@@ -565,7 +566,7 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
     });
 }catch(e){}})();</script>
 <!-- Default branded board; feeds and the card fitter remain independent. -->
-<link rel="stylesheet" href="board-home.css?v=12" />
+<link rel="stylesheet" href="board-home.css?v=13" />
 <link rel="stylesheet" href="view-motion.css?v=3" />
 <script src="view-art.js?v=3" defer></script>
 <script src="board-home.js?v=6" defer></script>
@@ -599,7 +600,7 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
       <summary class="vs-btn vs-open">More</summary>
       <nav class="view-links" aria-label="More for this city">
         <div id="tbTools">
-          <button id="fsBtn" type="button" title="Full screen (F)"></button>
+          <button id="mapOnlyBtn" type="button" title="Just the map, no lists (M)" onclick="setMapFull(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4zm0 0v13.5m6-11V20"/></svg><span>Map only</span></button>
           <button id="minAllBtn" type="button" title="Minimize all boxes">▣</button>
         </div>
         <!-- Midway's live runway camera, opened straight from Sky's airport view (sky-cams.js).
@@ -612,6 +613,7 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
       </nav>
     </details>
     <button id="settingsBtn" type="button" class="vs-btn vs-main" title="Settings"><span>Settings</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></button>
+    <button type="button" id="fsBtn" class="tb-full vs-full"></button>
     <button type="button" class="vs-theme"></button>
     <div class="clock vs-clock">
       <div class="time" id="clock">--:--:--</div>
@@ -639,7 +641,7 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
 
   <main>
     <div class="col">
-      <div id="map"><button id="mapFsBtn" type="button" title="Map only — full screen (M)"></button></div>
+      <div id="map"><button id="mapFsBtn" type="button" title="Back to the board (Esc)"></button></div>
       <div class="legend">
         <span>aircraft</span>
         <span style="color:#e2504f">▦ Amtrak</span>
@@ -826,7 +828,7 @@ var y=g("tb.style");if(y&&y!=="classic")d.setAttribute("data-style",y);}catch(e)
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css" />
-<link rel="stylesheet" href="transit-map.css?v=1" />
+<link rel="stylesheet" href="transit-map.css?v=2" />
 <script src="transit-map.js?v=11"></script>
 <script>
 "use strict";
@@ -3132,7 +3134,7 @@ try{ if(fsDoc()!==document) fsDoc().addEventListener("fullscreenchange", onFsCha
 document.addEventListener("webkitfullscreenchange", onFsChange);
 try{ if(fsDoc()!==document) fsDoc().addEventListener("webkitfullscreenchange", onFsChange); }catch(e){}
 document.addEventListener("keydown", e=>{
-  if((e.key==="f"||e.key==="F") && !/^(input|textarea)$/i.test(e.target.tagName)) toggleFullscreen();
+  if((e.key==="f"||e.key==="F") && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(input|textarea|select)$/i.test(e.target.tagName)) toggleFullscreen();
   if((e.key==="m"||e.key==="M") && !/^(input|textarea)$/i.test(e.target.tagName)) setMapFull(!mapFullOn());
   if(e.key==="Escape"){ if(state.follow) stopFollow(); else if(mapFullOn()) setMapFull(false); }
 });
@@ -3148,7 +3150,7 @@ function setMapFull(on){
   document.body.classList.toggle("map-full", on);
   try{ localStorage.setItem(LS.mapFull, on?"1":"0"); }catch(_){}
   const b=$("#mapFsBtn");
-  if(b){ b.innerHTML = on?SVG_COMPRESS:SVG_EXPAND; b.title = on?"Back to the board (Esc)":"Map only — full screen (M)"; }
+  if(b){ b.innerHTML = on?SVG_COMPRESS:SVG_EXPAND; b.title = on?"Back to the board (Esc)":"Just the map (M)"; }
   if(state.map) setTimeout(()=>{ state.map.invalidateSize(); }, 60);  // ResizeObserver catches it too; belt & suspenders
 }
 (function initMapFull(){

@@ -32,8 +32,15 @@
   var root = document.documentElement;
   var FS_OK = !!(root.requestFullscreen || root.webkitRequestFullscreen);
 
+  /* A board can run in a frame (cityswitch.js, kiosk-reload.js); the outer page
+     is the one that is full screen. */
+  function fsDoc() {
+    try { if (window.top !== window && window.top.document) return window.top.document; } catch (_) {}
+    return document;
+  }
   function fsOn() {
-    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+    var d = fsDoc();
+    return !!(d.fullscreenElement || d.webkitFullscreenElement);
   }
 
   /* ---- the look ---------------------------------------------------------
@@ -45,7 +52,7 @@
      all keep working, because none of them can leave the page. */
   var css =
     'html.tb-locked a[href]:not([href^="#"]):not([href^="javascript"]),' +
-    'html.tb-locked .city-picker{ pointer-events:none !important; opacity:.45 }' +
+    'html.tb-locked .city-picker, html.tb-locked .vs-title #city{ pointer-events:none !important; opacity:.45 }' +
     '#tbLockPill{position:fixed; z-index:9998; left:50%; bottom:14px; transform:translate(-50%,180%);' +
     ' display:flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;' +
     ' background:var(--panel,#141a2a); color:var(--muted,#93a3bd);' +
@@ -145,9 +152,14 @@
       if (p) p.classList.remove("on");
     }
     if (!FS_OK) { try { localStorage.setItem(KEY, locked ? "1" : "0"); } catch (_) {} }
+    if (window.TBFull) TBFull.paint();
   }
 
   function bindButton() {
+    /* Only where there is no full screen to follow. Anywhere else a browser can
+       refuse the request, and the button alone would leave a locked, dimmed
+       board that never went full screen. */
+    if (FS_OK) return false;
     var b = document.getElementById("fsBtn");
     if (!b || b._tbLock) return false;
     b._tbLock = 1;
@@ -166,7 +178,7 @@
        same thing here. Same guard the boards use: not while somebody is
        typing. */
     addEventListener("keydown", function (e) {
-      if (e.key !== "f" && e.key !== "F") return;
+      if (FS_OK || (e.key !== "f" && e.key !== "F")) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       var t = e.target;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
@@ -179,15 +191,13 @@
        trap; the boards' own code already says trapping somebody in full screen
        is a bug, not a sale.
 
-       This sits ALONGSIDE the button handler rather than instead of it, and
-       the two cannot fight: the click sets the lock and the fullscreenchange
-       that follows sets it to the same value, which setLocked() drops as a
-       no-op. It also means the iPad path -- no Fullscreen API at all, button
-       only -- is the same code everywhere else runs, rather than a second
-       branch that only ever gets tested on the device it was written for. */
+       Full screen is the only thing that drives the lock here: the button and F
+       ask for full screen, and the lock follows if the browser agrees. The
+       button drives it directly only where there is no Fullscreen API. */
     if (FS_OK) {
       ["fullscreenchange", "webkitfullscreenchange"].forEach(function (ev) {
         document.addEventListener(ev, function () { setLocked(fsOn()); });
+        try { if (fsDoc() !== document) fsDoc().addEventListener(ev, function () { setLocked(fsOn()); }); } catch (_) {}
       });
     } else {
       /* No full screen to remember it for us, so remember it ourselves: a

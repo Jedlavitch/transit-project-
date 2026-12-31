@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#12101A">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Transit Project — Home screen</title>
+<script src="full-screen.js?v=1"></script>
 <!--
   home.html — the board for the screen that lives in a room, not on a wall.
 
@@ -44,7 +45,7 @@
      drift from them. Its layout rules target `header`, `footer`, `main` and `.card`,
      so this page uses none of those and only the tokens apply. One of them hides
      `header .clock` on a phone, which here would hide the clock. -->
-<link rel="stylesheet" href="board-home.css?v=12" />
+<link rel="stylesheet" href="board-home.css?v=13" />
 <!-- Same licence + kiosk set as station.html, in the same order and for the
      same reasons (see the notes there): polyfills and feed-backoff first and
      not deferred, the gate deferred. -->
@@ -256,7 +257,7 @@
      status line sits. Right-hand side here, same words, still always visible. */
   #tbAdsbCredit{ left:auto !important; right:.8rem; bottom:.3rem !important; }
 </style>
-<script src="screen-lock.js?v=2" defer></script>
+<script src="screen-lock.js?v=3" defer></script>
 </head>
 <body>
 <div class="app">
@@ -264,8 +265,8 @@
     <div class="clock" id="clock">--:--</div>
     <div class="date"><span class="kicker">TRANSIT PROJECT · HOME</span><b id="dow">—</b><span id="place">—</span></div>
     <div class="tools">
+      <button class="tool tb-full" id="fsBtn" type="button"></button>
       <button class="tool" id="themeBtn" type="button" title="Theme">Auto</button>
-      <button class="tool" id="fsBtn" type="button" title="Full screen (F)"></button>
       <a class="tool" href="tv.html" title="All views">‹ Menu</a>
     </div>
   </div>
@@ -865,11 +866,13 @@ $("#followBtn").onclick=()=>{
 /* ---- full screen (station.html's, trimmed) ----------------------------- */
 const SVG_EXPAND=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/></svg>`;
 const SVG_COMPRESS=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3m8 0v-3a2 2 0 0 1 2-2h3"/></svg>`;
-const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+const fsDoc=()=>{ try{ if(window.top!==window && window.top.document) return window.top.document; }catch(e){} return document; };   // in a frame, the outer page owns full screen
+const fsEl=()=>fsDoc().fullscreenElement||fsDoc().webkitFullscreenElement;
 function toggleFullscreen(){
-  if(fsEl()){ (document.exitFullscreen||document.webkitExitFullscreen).call(document); return; }
+  const d=fsDoc();
+  if(fsEl()){ (d.exitFullscreen||d.webkitExitFullscreen).call(d); return; }
   if(window.TBGate && !TBGate.require("fullscreen")) return;
-  const el=document.documentElement, req=el.requestFullscreen||el.webkitRequestFullscreen;
+  const el=d.documentElement, req=el.requestFullscreen||el.webkitRequestFullscreen;
   if(req) try{ const p=req.call(el); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
 }
 function onFs(){ const b=$("#fsBtn"); b.innerHTML=fsEl()?SVG_COMPRESS:SVG_EXPAND; b.title=fsEl()?"Exit full screen (F)":"Full screen (F)"; }

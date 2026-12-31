@@ -28,6 +28,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#010409" />
 <title>Grand Tour — Live Transit</title>
+<script src="full-screen.js?v=1"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 <style>
@@ -289,7 +290,7 @@
   #card{box-shadow:0 24px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(124,192,255,.10)}
   .ctrls button, .ctrls a{box-shadow:inset 0 0 0 1px rgba(124,192,255,.07)}
 </style>
-<script src="screen-lock.js?v=2" defer></script>
+<script src="screen-lock.js?v=3" defer></script>
 </head>
 <body>
   <div id="map"></div>
@@ -315,7 +316,7 @@
       <button id="stayBtn" title="Stay with this vehicle (S)">Stay</button>
       <button id="logBtn" title="Tour log — everything this session has shown (L)">Log</button>
       <button id="setBtn" title="Tour settings">⚙︎</button>
-      <button id="fsBtn" title="Full screen (F)">⛶</button>
+      <button id="fsBtn" class="tb-full"></button>
       <a id="boardBtn" href="dc.html" title="Back to the board">‹</a>
     </div>
   </header>

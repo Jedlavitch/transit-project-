@@ -561,8 +561,7 @@
 .vs-bar #tbTools button:hover{ background:var(--vs-hover) }
 .vs-bar #tbTools button svg{ width:18px; height:18px; flex:none; margin:0; color:var(--vs-muted) }
 .vs-bar #tbTools button > span{ display:inline }
-/* The boards rewrite these two buttons' symbols as they toggle, so the words come from here. */
-.vs-bar #fsBtn::after{ content:"Full screen" }
+/* The boards rewrite this button's symbol as it toggles, so the words come from here. */
 .vs-bar #tbTools #minAllBtn{ font-size:0 } .vs-bar #minAllBtn::before{ content:""; width:14px; height:3px; margin:0 2px; border-radius:2px; background:var(--vs-muted); flex:none } .vs-bar #minAllBtn::after{ content:"Minimize all boxes"; font-size:14px }
 .vs-bar #minAllBtn.on::after{ content:"Open all boxes" }
 .vs-bar #tbGlassHideBtn{ display:none } :root[data-style="glass"] .vs-bar #tbGlassHideBtn{ display:flex }
@@ -583,3 +582,9 @@
 .vs-bar .tb-view-tool .tb-view-name{ font-size:13px }
 .vs-bar .tb-view-tool .tb-view-desc{ display:none }
 @media(max-width:480px){ .vs-bar .view-links a.tb-view-card{ gap:8px; padding:8px } .vs-bar .tb-view-icon, .vs-bar .tb-view-icon svg{ width:32px; height:32px } }
+
+/* "Map only" lives in More. It once had full screen's symbol on the map, so the board seemed
+   to have two full screens. The map's own button now appears only in map only, as the way back. */
+:root[data-map="off"] #mapOnlyBtn, body:not(.map-full) #mapFsBtn{ display:none !important }
+body.map-full #map #mapFsBtn{ width:auto; padding:0 14px; font:600 14px/1 var(--vs-body); letter-spacing:0; white-space:nowrap }
+#mapFsBtn > *{ display:none } #mapFsBtn::after{ content:"Back to board" }

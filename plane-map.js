@@ -313,6 +313,7 @@
       if (!r.ok || !j.ok) { times.set(k, { t: Date.now() - 1800000 + (j.error === "busy" ? 8000 : 60000), f: old, at: had && had.at }); return; }          // ask again for this plane soon; others need not wait
       const f = j.flight, end = e => ({ city: e.city, code: e.code, lat: e.lat, lon: e.lon });
       if (f) [f.from, f.to].forEach(e => { const a = typeof e.lat !== "number" && AIRPORTS.find(x => x.iata === e.code); if (a) { e.lat = a.lat; e.lon = a.lon; } });          // a board leaves out where its own airport is
+      if (f && f.from.scheduled && f.to.scheduled && f.to.scheduled - f.from.scheduled < 600000) [f.from, f.to].forEach(e => { e.scheduled = e.late = null; if (!e.live) e.time = null; });          // due in before it is due out: the plan is wrong, so nothing can be "late" against it
       times.set(k, { t, f, at: j.at || t });
       if (f && !f.diverted && [f.from, f.to].every(e => e.city && typeof e.lat === "number" && typeof e.lon === "number")) { routes.set(p.cs, { o: end(f.from), d: end(f.to), t, sure: true }); p.rt = null; }        // matched to this very plane, so it beats the callsign lookup
       if (S.sel === p) paintCard();
@@ -327,13 +328,21 @@
     const time = Math.round((Date.now() + (eta + 12) * 60000) / 300000) * 300000, late = Math.round((time - e.scheduled) / 60000); if (Math.abs(late) > 360) return f;
     return { ...f, to: { ...e, time, late, live: true, done: false, guess: true } };
   }
+  /* How long the trip takes. Both ends must be the same kind of time (real with
+     real, planned with planned), and possible for the distance, or none is shown. */
+  function tripMins(f) {
+    const a = f.from, b = f.to, nm = [a, b].every(e => typeof e.lat === "number" && typeof e.lon === "number") ? nmLL(a, b) : 0;
+    const ok = (x, y) => { const n = x && y ? Math.round((y - x) / 60000) : 0; return n >= Math.max(15, nm / 9.3) && n <= (nm ? nm / 4 + 180 : 1200) ? n : null; };
+    return f.diverted ? null : (a.live === b.live || a.live && !b.scheduled ? ok(a.time, b.time) : null) || ok(a.scheduled, b.scheduled);
+  }
   function timesHTML(f) {
     if (!f || !f.from.time && !f.to.time) return "";
     const at = (e, t) => { try { return new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: e.tz || S.city.tz }); } catch (_) { return ""; } };
     const how = n => n == null ? "" : n > 5 ? (n >= 60 ? spell(n) : n + " min") + " late" : n < -5 ? (n <= -60 ? spell(-n) : -n + " min") + " early" : "On time";
+    const mins = tripMins(f), said = (e, did, will, plan) => (!e.live ? plan : e.done ? did : e.guess ? "Due about" : will) + (e.code ? " " + esc(e.code) : "");
     const side = (e, did, will, plan) => { if (!e.time) return ""; const moved = e.scheduled && (e.guess ? Math.abs(e.late) > 5 : at(e, e.scheduled) !== at(e, e.time)), spot = [e.terminal && "Terminal " + e.terminal, e.gate && "Gate " + e.gate].filter(Boolean).join(", ");
-      return "<li><span>" + (!e.live ? plan : e.done ? did : e.guess ? "Due about" : will) + (e.code ? " " + esc(e.code) : "") + "</span><b>" + esc(at(e, e.time)) + (moved ? " <s>" + esc(at(e, e.scheduled)) + "</s>" : "") + "</b>" + (e.late == null ? "" : '<em class="' + (e.late > 15 ? "bad" : e.late > 5 ? "warn" : "good") + '">' + how(e.late) + "</em>") + (spot ? "<span>" + esc(spot) + "</span>" : "") + "</li>"; };
-    return (f.diverted ? '<p class="pl-delay major"><b>Diverted.</b> This flight is going to a different airport.</p>' : "") + '<ol class="pl-cells">' + side(f.from, "Left", "Leaves", "Scheduled from") + side(f.to, "Arrived", "Due", "Scheduled into") + '</ol><p class="pl-by">Local times' + (f.bags && f.to.done ? ", bags at " + esc(f.bags) : "") + (f.to.guess ? ", arrival estimated from where the plane is now" : "") + ". Flight times from " + '<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a>.</p>';
+      return "<li>" + (mins ? "" : "<span>" + said(e, did, will, plan) + "</span>") + "<b>" + esc(at(e, e.time)) + (moved ? " <s>" + esc(at(e, e.scheduled)) + "</s>" : "") + "</b>" + (e.late == null ? "" : '<em class="' + (e.late > 15 ? "bad" : e.late > 5 ? "warn" : "good") + '">' + how(e.late) + "</em>") + (spot ? "<span>" + esc(spot) + "</span>" : "") + "</li>"; };
+    return (f.diverted ? '<p class="pl-delay major"><b>Diverted.</b> This flight is going to a different airport.</p>' : "") + (mins ? '<p class="pl-leg"><span>' + said(f.from, "Left", "Leaves", "Scheduled from") + '</span><i title="Time between takeoff and landing">' + (f.to.guess ? "about " : "") + (mins >= 60 ? Math.floor(mins / 60) + "h " : "") + mins % 60 + "m</i><span>" + said(f.to, "Arrived", "Due", "Scheduled into") + "</span></p>" : "") + '<ol class="pl-cells' + (mins ? " pl-ends" : "") + '">' + side(f.from, "Left", "Leaves", "Scheduled from") + side(f.to, "Arrived", "Due", "Scheduled into") + '</ol><p class="pl-by">Local times' + (f.bags && f.to.done ? ", bags at " + esc(f.bags) : "") + (f.to.guess ? ", arrival estimated from where the plane is now" : "") + ". Flight times from " + '<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a>.</p>';
   }
 
   /* A photo of this very aircraft, as Sky shows. The credit is a condition of use. */
@@ -386,7 +395,7 @@
     canvas = document.createElement("canvas"); canvas.className = "plane-canvas"; map.getCanvasContainer().appendChild(canvas); ctx = canvas.getContext("2d");
     size(); map.on("resize", size);
     map.on("movestart", e => { if (e.originalEvent || !S.follow) moving = true; }); map.on("moveend", () => { moving = false; });
-    map.on("dragstart", () => { if (S.follow) setFollow(false); });
+    map.on("dragstart", () => { S.held = true; if (S.follow) setFollow(false); }); map.on("zoomstart", e => { if (e && e.originalEvent) S.held = true; });
     map.on("click", e => { const p = planeAt(e.point), a = p ? null : airportAt(e.point); pick(p, a); });
     map.on("mousemove", e => { map.getCanvas().style.cursor = planeAt(e.point) || airportAt(e.point) ? "pointer" : ""; });
     moving = false;
@@ -470,10 +479,10 @@
   const scaled = (v, k) => typeof v === "number" ? v * k : Array.isArray(v) ? (v[0] === "interpolate" ? v.map((x, i) => i > 3 && i % 2 === 0 ? scaled(x, k) : x) : v[0] === "step" ? v.map((x, i) => i > 1 && i % 2 === 0 ? scaled(x, k) : x) : v) : v && v.stops ? Object.assign({}, v, { stops: v.stops.map(q => [q[0], scaled(q[1], k)]) }) : v;
   function names() {
     if (!map || map.lite || !canvas) return; const k = S.text ? S.text / 15 : 1;
-    if (!plain) { if (!S.text) return; plain = {}; map.getStyle().layers.forEach(l => { if (/^place_|^label_|^airports$|^water_name/.test(l.id)) plain[l.id] = (l.layout || {})["text-size"] || 16; }); }
+    if (!plain) { if (!S.text && !S.solo) return; plain = {}; map.getStyle().layers.forEach(l => { if (/^place_|^label_|^airports$|^water_name/.test(l.id)) plain[l.id] = (l.layout || {})["text-size"] || 16; }); }
     Object.keys(plain).forEach(id => {
       if (!map.getLayer(id)) return; const minor = /^(place|label)_(other|suburb|village|town)$/.test(id);
-      map.setLayoutProperty(id, "visibility", S.text && minor || id === "airports" && S.journey ? "none" : "visible"); if (!minor) map.setLayoutProperty(id, "text-size", scaled(plain[id], id === "airports" ? k * 1.1 : k));
+      map.setLayoutProperty(id, "visibility", S.text && minor || id === "airports" && (S.journey || S.solo) ? "none" : "visible"); if (!minor) map.setLayoutProperty(id, "text-size", scaled(plain[id], id === "airports" && S.text ? k * 1.1 : k));
     });
   }
   function tuck() { const a = document.querySelector("#map .maplibregl-ctrl-attrib.maplibregl-compact-show"); if (a && S.text && innerWidth < 700) { a.classList.remove("maplibregl-compact-show"); a.removeAttribute("open"); } }     // small screens: the map credit folds to its (i) after a while
@@ -484,16 +493,16 @@
     if (!forNow) store.set("tb.planes.look", look); wanted = look; paintLook();
     return inTurn(async () => {
       if (!map || (wanted === "radar") === !!map.lite) return;
-      const c = map.getCenter(), z = map.getZoom(); setFollow(false);
+      const c = map.getCenter(), z = map.getZoom(), far = S.far; setFollow(false);
       try { map.remove(); } catch (_) {} $("#map").innerHTML = ""; map = canvas = null; drawn = [];
-      await makeMap([c.lng, c.lat], z); dress(); wanted = map.lite ? "radar" : "streets"; paintLook();
+      await makeMap([c.lng, c.lat], z); dress(); wanted = map.lite ? "radar" : "streets"; paintLook(); S.solo = false; if (far) wholeRoute();      // a new map: keep showing the whole route on it
     });
   }
   /* Light and dark are two different street maps, so the map is drawn again, where it was. */
   if (window.TBTheme) TBTheme.onChange(() => { C = INKS[light() ? "light" : "dark"]; inTurn(async () => {
     if (!map || map.lite || drawnDay === light()) return; const c = map.getCenter(), z = map.getZoom(), bearing = map.getBearing(), pitch = map.getPitch();
     try { map.remove(); } catch (_) {} $("#map").innerHTML = ""; map = canvas = null; drawn = [];
-    await makeMap([c.lng, c.lat], z); if (!map.lite) map.jumpTo({ bearing, pitch }); dress();
+    await makeMap([c.lng, c.lat], z); if (!map.lite) map.jumpTo({ bearing, pitch }); dress(); S.solo = false; if (S.far) wholeRoute();
   }); });
   let wanted = new URLSearchParams(location.search).get("look") || store.get("tb.planes.look") || "streets";
   function paintLook() { document.querySelectorAll("[data-look]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.look === wanted))); }
@@ -560,11 +569,12 @@
       list = []; const wallNow = Date.now();
       S.planes.forEach(p => { if (p.shown && !hidden(p) && !(p.fix.ground && z < 10.2)) list.push({ p, at: p.shown, hdg: p.hdg, trail: p.trail, ground: p.fix.ground, alpha: Math.min(1, (wallNow - p.born) / 900) * (p.gone ? Math.max(0, 1 - (wallNow - p.gone) / 3000) : 1) }); });
     }
-    drawn = []; const pt = (lon, lat) => map.project([lon, lat]);
+    drawn = []; const mid = map.getCenter().lng, pt = (lon, lat) => map.project([lon + 360 * Math.round((mid - lon) / 360), lat]);      // the copy of the world on screen
+    const solo = !!(S.far && S.sel && !S.replay && z < 6.5); if (solo !== !!S.solo) { S.solo = map.solo = solo; map.dirty = true; names(); }                     // a whole route, seen from afar: that plane alone
     list.forEach(x => {
       const g = pt(x.at.lon, x.at.lat); if (g.x < -90 || g.y < -90 || g.x > w + 90 || g.y > h + 160) return;
       const up = x.ground ? 0 : clamp(x.at.alt / 40000, 0, 1.1);
-      x.g = g; x.x = g.x; x.y = g.y - up * lift; x.up = up; x.dim = S.focus && x.p.team.key !== S.focus; x.s = s0 * SCALE[x.p.shape] * (x.ground ? .62 : 1); x.sel = x.p === S.sel || x.p === S.spot || x.p === S.journey; if (!S.journey || x.sel) drawn.push(x);
+      x.g = g; x.x = g.x; x.y = g.y - up * lift; x.up = up; x.dim = S.focus && x.p.team.key !== S.focus; x.s = s0 * SCALE[x.p.shape] * (x.ground ? .62 : 1); x.sel = x.p === S.sel || x.p === S.spot || x.p === S.journey; if (!S.journey && !S.solo || x.sel) drawn.push(x);
     });
     drawn.sort((a, b) => (a.sel - b.sel) || (a.up - b.up));                      // higher planes pass over lower ones
 
@@ -577,7 +587,7 @@
         ctx.globalAlpha = x.alpha * (x.sel ? .35 + b * .2 : .1 + b * .16); ctx.beginPath(); ctx.moveTo(px[i0].x, px[i0].y); for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(px[i].x, px[i].y); ctx.stroke();
       }
     });
-    rings(pt); if (S.journey && !S.replay) journey(pt); else if (S.sel && !S.replay) aim(pt, z);
+    rings(pt); if (S.journey && !S.replay) journey(pt); else if (S.sel && !S.replay) aim(pt, z, w, h, mid);
 
     const place = (x, X, Y, f) => { ctx.save(); ctx.translate(X, Y); ctx.scale(1, flat); ctx.rotate((x.hdg - turned) * RAD); ctx.scale(x.s * (1 - .3 * Math.abs(x.p.bank || 0)), x.s); f(); ctx.restore(); };
     ctx.fillStyle = "#04070c";                                                     // shadow on the ground, further off the higher it is
@@ -614,11 +624,24 @@
     for (let i = 0; i <= n; i++) { const f = i / n, s1 = Math.sin((1 - f) * D) / Math.sin(D), s2 = Math.sin(f * D) / Math.sin(D), c = A1.map((q, j) => q * s1 + B1[j] * s2); out.push([Math.atan2(c[1], c[0]) / RAD, Math.atan2(c[2], Math.hypot(c[0], c[1])) / RAD]); }
     return out;
   }
+  /* Both halves of a trip, airport to plane and plane to airport. Longitudes run on
+     past 180 rather than jumping, so a Pacific crossing is one line. The curve is
+     worked out once a second; the end at the plane moves with it every frame. */
+  function way(p, q, mid) {
+    const t = Date.now(), at = p.shown; let y = p.way;
+    if (!y || y.o !== q.o || y.d !== q.d || t - y.t > 1000) {
+      const run = pts => { for (let i = 1; i < pts.length; i++) pts[i][0] += 360 * Math.round((pts[i - 1][0] - pts[i][0]) / 360); return pts; };
+      y = p.way = { t, o: q.o, d: q.d, done: run(arc(at, q.o, 96)).reverse(), togo: run(arc(at, q.d, 96)) };
+    }
+    const off = 360 * Math.round((mid - at.lon) / 360), move = pts => off ? pts.map(c => [c[0] + off, c[1]]) : pts;
+    y.done[y.done.length - 1] = [at.lon, at.lat]; y.togo[0] = [at.lon, at.lat];
+    return { done: move(y.done), togo: move(y.togo) };
+  }
   /* The whole trip on the map: flown solid, still to fly dotted, both cities named. */
   function journey(pt) {
     const p = S.journey, q = S.trip; if (!p.shown || !q) return; const u = S.text || 14, lw = Math.max(3, u * .22);
-    const line = pts => { ctx.beginPath(); pts.forEach((c, i) => { const g = pt(c[0], c[1]); i ? ctx.lineTo(g.x, g.y) : ctx.moveTo(g.x, g.y); }); ctx.stroke(); };
-    ctx.save(); ctx.strokeStyle = C.halo; ctx.lineWidth = lw * 2.2; const done = arc(q.o, p.shown, 48), togo = arc(p.shown, q.d, 48); line(done); ctx.strokeStyle = p.team.fill; ctx.lineWidth = lw; line(done);
+    const line = pts => { ctx.beginPath(); pts.forEach((c, i) => { const g = map.project(c); i ? ctx.lineTo(g.x, g.y) : ctx.moveTo(g.x, g.y); }); ctx.stroke(); };
+    ctx.save(); ctx.strokeStyle = C.halo; ctx.lineWidth = lw * 2.2; const { done, togo } = way(p, q, map.getCenter().lng); line(done); ctx.strokeStyle = p.team.fill; ctx.lineWidth = lw; line(done);
     ctx.strokeStyle = C.line; ctx.globalAlpha = .8; ctx.setLineDash([1, lw * 2.6]); ctx.lineDashOffset = still.matches ? 0 : -(performance.now() / 45 % (lw * 2.6 + 1)); line(togo); ctx.setLineDash([]); ctx.globalAlpha = 1;
     ctx.font = "650 " + u * 1.1 + "px 'IBM Plex Sans', system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.lineWidth = u * .28; ctx.strokeStyle = C.halo;
     [[q.o, q.d], [q.d, q.o]].forEach(([c, other]) => {
@@ -644,13 +667,76 @@
     });
     ctx.restore();
   }
-  /* A dashed line on to the destination, when it is known. */
-  function aim(pt, z) {
+  /* The picked plane's whole trip, one airport to the other however far apart:
+     solid back to where it left, dashed on to where it is going. Both are the
+     direct way, not the exact path flown; the bright tail is that. */
+  function aim(pt, z, w, h, mid) {
     const p = S.sel, r = p.shown && !p.fix.ground && routeOf(p); if (!r) return;
-    const a = p.shown, b = r.d, d = nmLL(a, b); if (d < 2) return;
-    const D = d / 3440, q = []; const v = c => [Math.cos(c.lat * RAD) * Math.cos(c.lon * RAD), Math.cos(c.lat * RAD) * Math.sin(c.lon * RAD), Math.sin(c.lat * RAD)], A1 = v(a), B1 = v(b);
-    const reach = Math.min(1, 400 / d); for (let i = 0; i <= 40; i++) { const f = i / 40 * reach, s1 = Math.sin((1 - f) * D) / Math.sin(D), s2 = Math.sin(f * D) / Math.sin(D), c = A1.map((n, j) => n * s1 + B1[j] * s2); q.push(pt(Math.atan2(c[1], c[0]) / RAD, Math.atan2(c[2], Math.hypot(c[0], c[1])) / RAD)); }
-    ctx.save(); ctx.setLineDash([2, 8]); ctx.lineDashOffset = still.matches ? 0 : -(performance.now() / 70 % 10); ctx.strokeStyle = C.line; ctx.globalAlpha = .6; ctx.lineWidth = 2; ctx.beginPath(); q.forEach((c, i) => i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)); ctx.stroke(); ctx.restore();
+    const { done, togo } = way(p, r, mid), wide = Math.max(1, S.big * .9);
+    // Tilted, a place behind the camera would be drawn in front of it, upside down. How far in front of the camera is it?
+    const pitch = map.getPitch ? map.getPitch() * RAD : 0, turned = map.getBearing ? map.getBearing() * RAD : 0, size = 512 * Math.pow(2, z), c0 = map.getCenter();
+    const my = lat => Math.log(Math.tan(Math.PI / 4 + clamp(lat, -85, 85) * RAD / 2)) / (2 * Math.PI), eye = 1.5 * h;
+    const front = c => pitch < .02 ? 1 : (eye + ((c[0] - c0.lng) / 360 * size * Math.sin(turned) + (my(c[1]) - my(c0.lat)) * size * Math.cos(turned)) * Math.sin(pitch)) / eye - .12;
+    const draw = pts => {                                                       // only what is on screen: close in, the rest is thousands of dashes nobody sees
+      ctx.beginPath(); let pen = null;
+      for (let i = 1; i < pts.length; i++) {
+        let a = pts[i - 1], b = pts[i]; const fa = front(a), fb = front(b); if (fa <= 0 && fb <= 0) { pen = null; continue; }
+        if (fa <= 0 || fb <= 0) { const f = fa / (fa - fb), m = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; if (fa <= 0) a = m; else b = m; }
+        const A = map.project(a), B = map.project(b), dx = B.x - A.x, dy = B.y - A.y; let t0 = 0, t1 = 1;
+        [[-dx, A.x + 60], [dx, w + 60 - A.x], [-dy, A.y + 60], [dy, h + 60 - A.y]].forEach(([k, q]) => { if (!k) { if (q < 0) t1 = -1; } else if (k < 0) t0 = Math.max(t0, q / k); else t1 = Math.min(t1, q / k); });
+        if (t0 > t1) { pen = null; continue; }
+        if (!pen || t0 > 0) ctx.moveTo(A.x + dx * t0, A.y + dy * t0);
+        ctx.lineTo(A.x + dx * t1, A.y + dy * t1); pen = t1 === 1 ? B : null;
+      }
+      ctx.stroke();
+    };
+    ctx.save(); ctx.strokeStyle = C.halo; ctx.globalAlpha = .55; ctx.lineWidth = 5 * wide; draw(done);
+    ctx.strokeStyle = p.team.fill; ctx.globalAlpha = .9; ctx.lineWidth = 2.8 * wide; draw(done);
+    ctx.setLineDash([2, 8]); ctx.lineDashOffset = still.matches ? 0 : -(performance.now() / 70 % 10); ctx.strokeStyle = C.line; ctx.globalAlpha = .85; ctx.lineWidth = 2.4 * wide; draw(togo); ctx.setLineDash([]);
+    ctx.globalAlpha = 1; ctx.font = "650 14px 'IBM Plex Sans', system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.lineJoin = "round";
+    [[r.o, done[0]], [r.d, togo[togo.length - 1]]].forEach(([c, at]) => {      // both ends named
+      if (front(at) <= 0) return; const g = map.project(at); if (g.x < -20 || g.y < -20 || g.x > w + 20 || g.y > h + 20) return;
+      ctx.fillStyle = C.mark; ctx.strokeStyle = C.halo; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(g.x, g.y, 5, 0, 7); ctx.stroke(); ctx.fill();
+      if (z > 8.4 && nearby().some(a => a.iata === c.code)) return;             // the airport's own sign is up
+      const half = ctx.measureText(c.city).width / 2 + 8, X = clamp(g.x, half, w - half); ctx.strokeText(c.city, X, g.y + 19); ctx.fillText(c.city, X, g.y + 19);
+    });
+    ctx.restore();
+  }
+  /* ---------- the two boxes on the map ----------------------------------------
+     The list on the left folds down to its count, and the plane's card has a small
+     size. Both are the person's choice and remembered. A whole route needs the map
+     more than it needs either, so it puts both away and gives them back after. */
+  const phone = () => innerWidth <= 760, box = { list: null, card: null, lent: null };
+  const listOpen = () => box.list != null ? box.list : !phone() && store.get("tb.planes.list") !== "off";
+  const cardSmall = () => box.card != null ? box.card : store.get("tb.planes.card") ? store.get("tb.planes.card") === "small" : innerWidth <= 1000;
+  function paintBoxes() {
+    const c = document.body.classList, open = listOpen(); c.toggle("pl-open", open); c.toggle("pl-mini", cardSmall()); c.toggle("pl-away", !!S.far && cardSmall());
+    const f = $("#fold"); f.textContent = open ? "Hide list" : "Airlines"; f.setAttribute("aria-expanded", String(open));
+  }
+  function foldList() { const open = !listOpen(); box.list = open; if (box.lent) box.lent.list = open; if (!phone()) store.set("tb.planes.list", open ? "on" : "off"); paintBoxes(); reframe(); }
+  function sizeCard() { const small = !cardSmall(); box.card = small; if (box.lent) box.lent.card = small; store.set("tb.planes.card", small ? "small" : "full"); paintBoxes(); paintCard(); reframe(); }
+  function reframe() { if (S.far) { S.held = false; frameRoute(500); } }                 // a box changed size over a whole route: fit the line to what is left
+  function lend(on) {                                                           // the map takes the room, or hands it back
+    if (on) { if (!box.lent) box.lent = { list: box.list, card: box.card }; box.list = false; box.card = true; }
+    else if (box.lent) { box.list = box.lent.list; box.card = box.lent.card; box.lent = null; }
+    paintBoxes();
+  }
+  /* Step back until the whole trip is in clear map: beside the card or above it, whichever shows it larger. */
+  function wholeRoute() {
+    const p = S.sel; if (!(p && p.shown && !p.fix.ground && routeOf(p)) || !map) return;
+    setFollow(false); S.far = true; S.held = false; lend(true); paintCard(); frameRoute(2200);
+  }
+  function frameRoute(ms) {
+    const p = S.sel, r = p && p.shown && routeOf(p); if (!r || !map) return;
+    const { done, togo } = way(p, r, p.shown.lon), card = $("#card").getBoundingClientRect(), list = $(".pl-panel").getBoundingClientRect(), W = map.getContainer().clientWidth, H = map.getContainer().clientHeight;
+    const X = c => c[0] / 360 + .5, Y = c => .5 - Math.log(Math.tan(Math.PI / 4 + clamp(c[1], -85, 85) * RAD / 2)) / (2 * Math.PI), all = done.concat(togo), xs = all.map(X), ys = all.map(Y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), head = document.querySelector(".vs-bar").getBoundingClientRect().bottom;
+    const fits = [[Math.max(card.right, list.right) + 56, 92, head + 34, 64], [phone() ? 40 : 56, phone() ? 74 : 92, list.bottom + 26, H - card.top + 40]].map(([L, R, T, B]) => ({ L, R, T, B, z: W - L - R < 60 || H - T - B < 60 ? -9 : Math.log2(Math.min((W - L - R) / Math.max(1e-6, x1 - x0), (H - T - B) / Math.max(1e-6, y1 - y0)) / 512) }));
+    if (ms < 1000 && fits[0].z < 0 && fits[1].z < 0) return;                    // no clear map left to fit it in: leave the view alone
+    const { L, R, T, B, z } = fits[0].z >= fits[1].z ? fits[0] : fits[1], zoom = clamp(z, .4, 10), size = 512 * Math.pow(2, zoom);
+    const x = (x0 + x1) / 2 - (L - R) / 2 / size, y = (y0 + y1) / 2 - (T - B) / 2 / size;
+    if (map.setMinZoom) map.setMinZoom(Math.min(2, zoom)); else map.min = Math.min(7, zoom);
+    map.easeTo({ center: [(x - .5) * 360, clamp((2 * Math.atan(Math.exp((.5 - y) * 2 * Math.PI)) - Math.PI / 2) / RAD, -80, 80)], zoom, bearing: 0, pitch: 0, duration: ms, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
   }
   /* Ambient mode's labels: large, few, and in words. Once a plane has a label it
      keeps it, on the same side, so nothing flickers. */
@@ -726,7 +812,7 @@
   const room = () => innerWidth <= 760 && !document.body.classList.contains("showing") ? { top: 180, bottom: innerHeight * .42, left: 0, right: 0 } : ({ top: Math.min(innerHeight * .28, 220), bottom: 0, left: !document.body.classList.contains("showing") ? (innerWidth > 1000 ? 320 : 0) : S.scale > 1.1 && innerWidth > innerHeight ? innerWidth * .3 : 0, right: 0 });
   let settle = 0;
   function setFollow(on, zoom) {
-    clearTimeout(settle); const was = S.follow || S.boarding; S.boarding = false;
+    clearTimeout(settle); const was = S.follow || S.boarding; S.boarding = false; if (S.far) { S.far = false; lend(false); }
     if (on && S.sel && S.sel.shown && map) {
       const p = S.sel, ms = 2400, q = predict(p, Date.now() + ms); camBear = map.lite ? 0 : p.hdg; S.boarding = true; S.follow = false;
       map.easeTo({ center: [q.lon, q.lat], zoom: zoom || Math.max(map.getZoom(), 10.6), bearing: p.hdg, pitch: 56, duration: ms, padding: room() });
@@ -781,7 +867,7 @@
       eta = r && f.gs > 100 ? d / v * 60 : 0, done = r ? Math.round(100 * (1 - d / (d + nmLL(r.o, p.shown)))) : 0, pic = photos.get(p.hex), years = k.year ? new Date().getFullYear() - k.year : 0;
     return {
       photo: pic ? '<img src="' + esc(pic.src) + '" alt="Photo of this aircraft, ' + esc(p.reg || p.cs) + '"><a href="' + esc(pic.link) + '" target="_blank" rel="noopener">© ' + esc(pic.by) + " · planespotters.net</a>" : "",
-      head: '<div class="pl-card-top"><div class="pl-id">' + badge(p) + "<span>" + esc(p.cs) + '</span></div><button type="button" class="pl-x" aria-label="Close">×</button></div>' +
+      head: '<div class="pl-card-top"><div class="pl-id">' + badge(p) + "<span>" + esc(p.cs) + '</span></div><button type="button" class="pl-size" aria-label="' + (cardSmall() ? "Show more about this plane" : "Make this card smaller") + '">' + (cardSmall() ? "More" : "Smaller") + '</button><button type="button" class="pl-x" aria-label="Close">×</button></div>' +
         "<h2>" + (r ? esc(r.o.city) + ' <i aria-label="to">→</i> ' + esc(r.d.city) : esc(p.cs)) + "</h2>",
       now: (r && !f.ground ? '<div class="pl-prog" style="--f:' + done + "%;--c:" + p.team.fill + '"></div>' : "") +
         '<p class="pl-basis live">' + doing(p) + (r && !f.ground ? "<span>" + Math.round(d).toLocaleString() + " nm to go" + (eta && eta < 1200 && !timesOf(p) ? ", about " + spell(eta) : "") + "</span>" : "") + "</p>" +
@@ -790,7 +876,7 @@
       kit: "<h3>" + esc(p.desc || "Aircraft type not given") + "</h3><p>" + [k.kind, p.reg !== p.cs && p.reg].filter(Boolean).map(esc).join(" · ") + '</p><ol class="pl-cells">' +
         cell(!k.year ? "Not listed" : years < 1 ? "New" : years + (years === 1 ? " year old" : " years old"), k.year ? "Built " + k.year : "Age") + cell(k.engines, "Engines") + cell(k.seats, "Typical seats") + "</ol>",
       fly: '<ol class="pl-cells">' + cell(f.ground ? "" : (Math.round(p.shown.alt / 100) * 100).toLocaleString() + " ft", "Altitude") + cell(f.gs ? Math.round(f.gs) + " kt" : "", "Speed") + cell(f.gs > 30 ? String(Math.round((p.fix.trk + 360) % 360)).padStart(3, "0") + "°" : "", "Heading") + "</ol>",
-      acts: '<button type="button" class="pl-follow" aria-pressed="' + !!(S.follow || S.boarding) + '">' + (S.follow || S.boarding ? "Stop following" : "Fly along") + "</button>"
+      acts: (r && !f.ground ? '<button type="button" class="pl-far">Whole route</button>' : "") + '<button type="button" class="pl-follow" aria-pressed="' + !!(S.follow || S.boarding) + '">' + (S.follow || S.boarding ? "Stop following" : "Fly along") + "</button>"
     };
   }
   function paintCard() {
@@ -864,12 +950,16 @@
     $("#card").onclick = e => {
       const h = e.target.closest("[data-hex]");
       if (h) { const p = S.planes.get(h.dataset.hex); if (p) { pick(p); map.easeTo({ center: [p.shown.lon, p.shown.lat], duration: 1200 }); } }
-      else if (e.target.closest(".pl-x")) pick(null, null); else if (e.target.closest(".pl-follow")) setFollow(!(S.follow || S.boarding));
+      else if (e.target.closest(".pl-x")) { const back = S.far && S.sel; pick(null, null); if (back) whole(1600); } else if (e.target.closest(".pl-size")) sizeCard(); else if (e.target.closest(".pl-far")) wholeRoute(); else if (e.target.closest(".pl-follow")) setFollow(!(S.follow || S.boarding));
     };
     $("#livebtn").onclick = () => setReplay(false);
     $("#replay").onclick = () => { if (setReplay(true)) return; const el = $("#replayhint"); el.dataset.wait = "1"; el.textContent = "Replay speeds up what this screen has seen. Ready in " + Math.max(1, Math.ceil((REPLAY_MIN - (Date.now() - S.startedAt)) / 60000)) + " min."; el.hidden = false; };
     $("#scrub").oninput = e => { S.scrubbing = Date.now(); S.simAt = S.replayFrom + (Date.now() - S.replayFrom) * e.target.value / 1000; S.simWall = performance.now(); };
-    $("#rainbtn").setAttribute("aria-pressed", String(rainOn)); $("#fold").onclick = () => { const o = document.body.classList.toggle("pl-open"); $("#fold").setAttribute("aria-expanded", String(o)); };
+    $("#rainbtn").setAttribute("aria-pressed", String(rainOn)); $("#fold").onclick = foldList; paintBoxes();
+    let was = phone(), late = 0; addEventListener("resize", () => {              // turned, or the window changed: frame the route again, unless they have moved the map
+      if (was !== phone()) { was = phone(); if (box.lent) box.lent.list = null; else box.list = null; }
+      paintBoxes(); clearTimeout(late); late = setTimeout(() => { if (S.sel) paintCard(); if (S.far && !S.held) frameRoute(500); }, 250);
+    });
     addEventListener("keydown", e => { if (e.key === "Escape") pick(null, null); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden && S.city) { S.planes.forEach(p => { p.shown = null; p.err = null; p.trail = []; }); poll(); askFaa(); } });
     askFaa(true); setInterval(() => askFaa(), 30000); setInterval(poll, POLL_MS); setInterval(nextRoute, 1500); setInterval(rainTick, 700); setInterval(() => { if (!document.hidden && !S.replay) sample(); }, 8000);
@@ -881,16 +971,20 @@
     const q = new URLSearchParams(location.search).get("city") || store.get("tb.planes.city"); open(ALIAS[q] || q || "nyc");
   }
   document.addEventListener("click", e => { const l = e.target.closest("[data-look]"); if (l) useLook(l.dataset.look); const w = e.target.closest("#rainbtn"); if (w) { TBPlanes.rain(!rainOn); w.setAttribute("aria-pressed", String(rainOn)); } if (e.target.closest("[data-full]")) fullscreen(); });
-  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
-  const paintFs = () => { document.querySelectorAll("[data-full]").forEach(b => { b.textContent = fsEl() ? "Leave full screen" : "Full screen"; }); };
+  // In a frame after the nightly restart (kiosk-reload.js), the outer page owns full screen.
+  const fsDoc = () => { try { if (window.top !== window && window.top.document) return window.top.document; } catch (_) {} return document; };
+  const fsEl = () => fsDoc().fullscreenElement || fsDoc().webkitFullscreenElement;
+  addEventListener("keydown", e => {      // F, as on the boards and Sky
+    if ((e.key !== "f" && e.key !== "F") || e.metaKey || e.ctrlKey || e.altKey || e.repeat || /^(input|textarea|select)$/i.test(e.target.tagName)) return;
+    fullscreen();
+  });
   function fullscreen(on) {
-    const root = document.documentElement, want = on == null ? !fsEl() : on; if (want === !!fsEl()) return;
-    const f = want ? root.requestFullscreen || root.webkitRequestFullscreen : document.exitFullscreen || document.webkitExitFullscreen;
-    try { const p = f && f.call(want ? root : document); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+    const doc = fsDoc(), root = doc.documentElement, want = on == null ? !fsEl() : on; if (want === !!fsEl()) return;
+    const f = want ? root.requestFullscreen || root.webkitRequestFullscreen : doc.exitFullscreen || doc.webkitExitFullscreen;
+    try { const p = f && f.call(want ? root : doc); if (p && p.catch) p.catch(() => {}); } catch (_) {}
   }
-  document.addEventListener("fullscreenchange", paintFs); document.addEventListener("webkitfullscreenchange", paintFs);
   if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) document.documentElement.classList.add("no-fs");
   /* What plane-show.js drives, and handy from the console. */
-  window.TBPlanes = { state: S, home, ownName, names, CITIES, now, open, setReplay, setFollow, pick, askRoute, routeOf, traffic, nearby, whole, zoomFor, clock, badge, esc, store, fullscreen, inFull: () => !!fsEl(), map: () => map, paintLook, doing, hidden, teams, nmLL, routeNow, eventCity, photo, arc, fit, roomSize, paused, whither, rain: on => { rainOn = on; store.set("tb.planes.rain", on ? "on" : "off"); rain(); }, raining: () => rainOn, delaysAt, predict, takeFix, ahead, REPLAY_MIN };
+  window.TBPlanes = { state: S, home, ownName, names, CITIES, now, open, setReplay, setFollow, pick, askRoute, routeOf, traffic, nearby, whole, wholeRoute, zoomFor, clock, badge, esc, store, fullscreen, inFull: () => !!fsEl(), map: () => map, paintLook, doing, hidden, teams, nmLL, routeNow, eventCity, photo, arc, fit, roomSize, paused, whither, rain: on => { rainOn = on; store.set("tb.planes.rain", on ? "on" : "off"); rain(); }, raining: () => rainOn, delaysAt, predict, takeFix, ahead, REPLAY_MIN };
   start();
 })();

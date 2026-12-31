@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <meta name="description" content="Choose your city and your view. Live transit boards, aircraft overhead, and city projector panoramas, all in one place.">
 <title>Transit Project — TV menu</title>
+<script src="full-screen.js?v=1"></script>
 <link rel="icon" type="image/svg+xml" href="brand/favicon.svg">
 <link rel="apple-touch-icon" href="brand/icon-dark-180.png">
 <link rel="stylesheet" href="tv-menu.css?v=3">
@@ -63,7 +64,7 @@
   <div class="header-actions">
     <button class="utility" id="castBtn" data-tv-control type="button"><svg aria-hidden="true"><use href="#tv-cast"/></svg><span class="lbl">Cast to TV</span></button>
     <button class="utility" id="pairBtn" data-tv-control type="button" aria-label="Unlock this screen"><svg aria-hidden="true"><use href="#tv-pair"/></svg><span class="lbl">Unlock screen</span></button>
-    <button class="utility" id="fullscreenBtn" data-tv-control type="button" aria-label="Full screen" title="Full screen (F)"><svg aria-hidden="true"><use href="#tv-fullscreen"/></svg></button>
+    <button class="utility tb-full" id="fullscreenBtn" data-tv-control type="button"></button>
     <a class="utility" href="profile.html" data-tv-control aria-label="Your account" title="Your account"><svg aria-hidden="true"><use href="#tv-account"/></svg></a>
   </div>
   <div class="clock"><div class="t" id="clock">--:--</div><div class="d" id="date"></div></div>

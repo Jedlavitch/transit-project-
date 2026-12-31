@@ -57,7 +57,9 @@
     fetch(base() + "/flight?cs=" + encodeURIComponent(s.callsign) + "&reg=" + encodeURIComponent(s.reg || "") + "&hex=" + (/^[0-9a-f]{6}$/i.test(s.hex) ? s.hex : "") + "&air=" + (s.altFt == null ? 0 : 1) + "&ap=" + ap.join())
       .then(function (r) { return r.json().then(function (j) {
         if (!r.ok || !j.ok) { again(j.error === "busy" ? 8000 : 60000); return; }
-        got[k] = { t: Date.now(), at: j.at || Date.now(), f: j.flight };
+        var f = j.flight;
+        if (f && f.from.scheduled && f.to.scheduled && f.to.scheduled - f.from.scheduled < 600000) [f.from, f.to].forEach(function (e) { e.scheduled = e.late = null; if (!e.live) e.time = null; });      // due in before it is due out: the plan is wrong, so nothing can be "late" against it
+        got[k] = { t: Date.now(), at: j.at || Date.now(), f: f };
         var n = Object.keys(got); if (n.length > 80) delete got[n[0]];
         if (window.__lastSubject && key(window.__lastSubject) === k && !settle(window.__lastSubject, j.flight)) paint(window.__lastSubject);
       }); })

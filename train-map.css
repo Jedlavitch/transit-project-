@@ -45,7 +45,7 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 /* config.js credits the aircraft feed on every page; this one shows no aircraft. */
 #tbAdsbCredit{display:none!important}
 .tl-screen{display:flex;gap:8px;margin-top:9px}.tl-screen button{flex:1;min-height:40px;border:1px solid var(--line);border-radius:8px;background:transparent}.tl-screen #ambient{border-color:var(--vs-pink);background:var(--vs-pink);color:#12101A;font-weight:600}
-.no-fs [data-full]{display:none}.tl-look{margin-top:16px}.tl-look b{font-weight:600}
+.no-fs .sh-bar [data-full]{display:none}.tl-look{margin-top:16px}.tl-look b{font-weight:600}
 
 /* Ambient mode: read from across a room, so type is sized off the screen. */
 .showing .tl-panel,.showing .tl-card,.showing .maplibregl-ctrl-top-right{display:none!important}.showing .maplibregl-ctrl-bottom-right{opacity:.55}
@@ -79,3 +79,14 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
   .tl-panel .tl-count{flex:1 1 0;margin:0}.tl-panel #fold{flex:0 0 auto}.maplibregl-ctrl-top-right{top:calc(226px + env(safe-area-inset-top))}}
 :root[data-theme="day"] .tl-panel,:root[data-theme="day"] .tl-card{box-shadow:0 8px 28px rgba(17,19,24,.1)}
 :root[data-theme="day"] .tl-modes button[aria-pressed=true]{box-shadow:0 0 0 1px var(--vs-line)}
+
+/* The list folds to one line at every size, as on the plane map. */
+.tl-panel{display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start}.tl-panel>*{flex:1 0 100%;min-width:0}
+.tl-panel .tl-count{flex:1 1 0;margin:0;white-space:nowrap}.tl-panel #fold{display:block;flex:0 0 auto;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--vs-raise);font-weight:600;font-size:13px}
+#fold:hover{border-color:var(--vs-pink)}.tl-panel .tl-modes{margin-top:12px}
+body:not(.tl-open) .tl-modes,body:not(.tl-open) .tl-look,body:not(.tl-open) #systems,body:not(.tl-open) .tl-note{display:none}
+@media(min-width:761px){
+  body:not(.tl-open) .tl-screen{display:none}
+  body:not(.tl-open) .tl-panel{width:auto;gap:0 16px;padding:9px 10px 9px 14px}
+  body:not(.tl-open) .tl-card{left:calc(16px + env(safe-area-inset-left))}
+}

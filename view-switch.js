@@ -142,7 +142,7 @@
   }
   function hideBtn() {
     var b = document.createElement("button"); b.type = "button"; b.className = "vs-hide"; b.title = "Hide this bar"; b.setAttribute("aria-label", b.title);
-    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg>';
+    b.innerHTML = 'Hide<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg>';
     b.addEventListener("click", function () { setBar(false, true); }); return b;
   }
   function showTab() {

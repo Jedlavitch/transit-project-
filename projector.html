@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Transit Project — Projector</title>
+<script src="full-screen.js?v=1"></script>
 <!--
   projector.html — the sky above you, thrown onto the room.
 
@@ -139,7 +140,7 @@
     <div class="seg">
       <button class="b" id="ksBtn" title="K">Adjust corners</button>
       <button class="b" id="ksReset">Reset</button>
-      <button class="b" id="fsBtn" title="F">Full screen</button>
+      <button class="b tb-full" id="fsBtn"></button>
     </div></div>
   <div class="row note" id="status"></div>
   <div class="row note">
@@ -963,7 +964,8 @@ $("#ksBtn").onclick=()=>toggleKs(!document.body.classList.contains("ks-edit"));
 $("#ksReset").onclick=()=>{ S.ks=null; changed(); };
 $("#fsBtn").onclick=fullscreen;
 $("#gear").onclick=()=>$("#panel").classList.toggle("open");
-function fullscreen(){ const d=document; if(d.fullscreenElement) d.exitFullscreen&&d.exitFullscreen(); else (d.documentElement.requestFullscreen||function(){}).call(d.documentElement); }
+function fullscreen(){ const d=document, r=d.documentElement, on=d.fullscreenElement||d.webkitFullscreenElement, f=on?(d.exitFullscreen||d.webkitExitFullscreen):(r.requestFullscreen||r.webkitRequestFullscreen);
+  try{ const p=f&&f.call(on?d:r); if(p&&p.catch) p.catch(()=>{}); }catch(e){} }
 function changed(){
   save(); syncPanel(); applyKeystone(); placeHandles();
 }

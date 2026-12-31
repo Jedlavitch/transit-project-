@@ -69,7 +69,7 @@
       [10, 20, 30, 40].forEach(n => { g.beginPath(); g.arc(o.x, o.y, n * nm, 0, 7); g.stroke(); g.fillText(n + " nm", o.x, o.y - n * nm - 3); });
       g.beginPath(); for (let i = 0; i < 12; i++) { const s = Math.sin(i * Math.PI / 6), q = Math.cos(i * Math.PI / 6); g.moveTo(o.x + s * R, o.y - q * R); g.lineTo(o.x + s * R * (i % 3 ? .96 : .1), o.y - q * R * (i % 3 ? .96 : .1)); } g.stroke();
       g.strokeStyle = P.rwy; g.lineWidth = this.z < 9 ? 2 : this.z < 12 ? 3 : 7; g.textBaseline = "top"; g.font = "600 12px 'IBM Plex Sans', system-ui, sans-serif";
-      this.airports.forEach(a => {
+      if (!this.solo) this.airports.forEach(a => {                              // not over a whole route, where they pile up
         const p = this.project([a.lon, a.lat]); if (p.x < -80 || p.y < -80 || p.x > w + 80 || p.y > h + 80) return;
         g.beginPath(); a.rwy.forEach(r => { const q = this.project([r.a[1], r.a[0]]), s = this.project([r.b[1], r.b[0]]); g.moveTo(q.x, q.y); g.lineTo(s.x, s.y); }); g.stroke();
         g.fillStyle = P.code; g.fillText(a.iata, p.x, p.y + 11 + Math.max(0, this.z - 9) * 5);

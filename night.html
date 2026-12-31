@@ -9,12 +9,13 @@
 <meta name="theme-color" content="#12101A">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Sky — Nearest Flight</title>
+<script src="full-screen.js?v=1"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 <link rel="stylesheet" href="theme.css?v=37" />
-<link rel="stylesheet" href="view-switch.css?v=1" />
-<script src="view-switch.js?v=2"></script>
-<link rel="stylesheet" href="sky-glass.css?v=10" />
+<link rel="stylesheet" href="view-switch.css?v=2" />
+<script src="view-switch.js?v=3"></script>
+<link rel="stylesheet" href="sky-glass.css?v=11" />
 <link rel="stylesheet" href="sky-airport.css?v=6" />
 <link rel="stylesheet" href="sky-cams.css?v=4" />
 <link rel="stylesheet" href="sky-motion.css?v=1" />
@@ -459,7 +460,7 @@
       });
     });
 }catch(e){}})();</script>
-<script src="screen-lock.js?v=2" defer></script>
+<script src="screen-lock.js?v=3" defer></script>
 </head>
 <body>
   <div id="sky">
@@ -479,9 +480,9 @@
     <div id="sgActs">
       <button type="button" id="logBtn">Spotter’s log</button>
       <a id="tourBtn" href="tour.html" title="Shuffle every city on one live map">Grand Tour</a>
-      <button type="button" id="fsBtn" title="Full screen (F)" aria-label="Full screen"></button>
       <button type="button" id="setBtn" class="vs-btn vs-main" title="Settings"><span>Settings</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></button>
     </div>
+    <button type="button" id="fsBtn" class="tb-full vs-full"></button>
     <button type="button" class="vs-theme"></button>
     <time id="clock" class="vs-clock"></time>
   </div>
@@ -1147,13 +1148,12 @@ function greatCircle(a, b, steps=96){
   }
   return out;
 }
-function nearestIdx(path, ll){
-  let bi=0, bd=Infinity;
-  for(let i=0;i<path.length;i++){
-    const d=haversineNm({lat:path[i][0],lon:path[i][1]}, ll);
-    if(d<bd){ bd=d; bi=i; }
-  }
-  return bi;
+/* The route in two halves that meet at the vehicle. Both are drawn outwards from
+   it, so its longitude is never shifted a turn of the globe away from its marker. */
+let miniLines=null;
+function routeHalves(o, d, at){
+  const done=greatCircle(at,o,64).reverse(), togo=greatCircle(at,d,64);
+  return { done, togo, all:done.concat(togo.slice(1)) };
 }
 function initMiniMap(){
   if(miniMap) return;
@@ -1298,23 +1298,25 @@ function renderMiniMap(id, oLL, dLL, posLL, fleet){
   // no origin/destination and the path would otherwise never be drawn at all.
   const fitKey = id + (oLL && dLL ? "|route" : "");
   if(miniMapFor!==fitKey){
-    miniRouteLayer.clearLayers(); miniTrail=null;
+    miniRouteLayer.clearLayers(); miniTrail=null; miniLines=null;
     if(oLL){ L.marker([oLL.lat,oLL.lon],{icon:L.divIcon({className:"mini-endpt-wrap",html:'<span class="mini-endpt"></span>',iconSize:[9,9],iconAnchor:[4,4]})}).addTo(miniRouteLayer); }
     if(dLL){ L.marker([dLL.lat,dLL.lon],{icon:L.divIcon({className:"mini-endpt-wrap",html:'<span class="mini-endpt mini-dest"></span>',iconSize:[9,9],iconAnchor:[4,4]})}).addTo(miniRouteLayer); }
     let gcPath=null;
     if(oLL && dLL){
       // The REAL path: aircraft fly great circles, which on a Mercator map are
       // visibly bowed -- a straight JFK->LHR line is ~400 nm from the truth.
-      // Solid+bright for the part already flown, dashed+dim for what is left,
-      // split at the great-circle point nearest the aircraft.
-      const gc=greatCircle(oLL,dLL,96), k=nearestIdx(gc,posLL);
-      gcPath=gc;
+      // Solid+bright for the part already flown, dashed+dim for what is left.
+      // Both halves meet at the aircraft (routeHalves), so the line runs the whole
+      // route THROUGH the plane instead of passing it by on the airport-to-airport arc.
+      const half=routeHalves(oLL,dLL,posLL); gcPath=half.all;
       // dark casing: over radar and pale coastlines a bare 2px line vanishes
       // Glass Sky draws on a light map: white casing, brand-blue flown, slate to go.
       const gl=document.documentElement.hasAttribute("data-sky-glass");
-      L.polyline(gc, {color:gl?"#ffffff":"#05070f", weight:gl?7:5.5, opacity:gl?.9:.55, lineCap:"round", className:"sky-casing"}).addTo(miniRouteLayer);
-      if(k>0) L.polyline(gc.slice(0,k+1), {color:gl?"#2F7BFF":"#8fc0ff", weight:gl?3.2:2.4, opacity:.95, className:"sky-flown"}).addTo(miniRouteLayer);
-      if(k<gc.length-1) L.polyline(gc.slice(k), {color:gl?"#3A3F4A":"#7d95c9", weight:gl?2.4:2, opacity:gl?.7:.42, dashArray:gl?"2 8":"1 8", className:"sky-togo"}).addTo(miniRouteLayer);
+      miniLines={
+        all:L.polyline(half.all, {color:gl?"#ffffff":"#05070f", weight:gl?7:5.5, opacity:gl?.9:.55, lineCap:"round", className:"sky-casing"}).addTo(miniRouteLayer),
+        done:L.polyline(half.done, {color:gl?"#2F7BFF":"#8fc0ff", weight:gl?3.2:2.4, opacity:.95, className:"sky-flown"}).addTo(miniRouteLayer),
+        togo:L.polyline(half.togo, {color:gl?"#3A3F4A":"#7d95c9", weight:gl?2.4:2, opacity:gl?.7:.42, dashArray:gl?"2 8":"1 8", className:"sky-togo"}).addTo(miniRouteLayer)
+      };
     }
     /* Frame the WHOLE journey: origin, destination, the vehicle and you. A
        previous pass framed only you+vehicle because a long leg zooms out to
@@ -1337,6 +1339,9 @@ function renderMiniMap(id, oLL, dLL, posLL, fleet){
     miniFitFallback = [posLL.lat, posLL.lon];
     applyMiniZoomFrame();
     miniMapFor=fitKey;
+  } else if(miniLines && oLL && dLL){                 // same flight, moved on: the line stays with it
+    const half=routeHalves(oLL,dLL,posLL);
+    miniLines.all.setLatLngs(half.all); miniLines.done.setLatLngs(half.done); miniLines.togo.setLatLngs(half.togo);
   }
   // Live track: the positions this screen has actually SEEN, so the path flown
   // is observed rather than assumed. Public trace archives are 403/404 without
@@ -1359,7 +1364,10 @@ function renderMiniMap(id, oLL, dLL, posLL, fleet){
     miniVehKind=mode;
   } else {
     miniVeh.setLatLng([posLL.lat,posLL.lon]);
-    if(!miniMap.getBounds().pad(-.12).contains([posLL.lat,posLL.lon])) miniMap.panTo([posLL.lat,posLL.lon], {animate:true});
+    /* Showing the whole route, a plane near either end is SUPPOSED to be near the
+       edge: chasing it slid the other end of the trip off the screen. */
+    const wholeTrip=miniZoomMode==="route" && miniLines;
+    if(!miniMap.getBounds().pad(wholeTrip?0:-.12).contains([posLL.lat,posLL.lon])) miniMap.panTo([posLL.lat,posLL.lon], {animate:true});
   }
 }
 
@@ -3932,8 +3940,8 @@ function boot(){
 function safeBoot(){ try{ boot(); }catch(e){ console.error("boot() failed, retrying:", e); setTimeout(()=>{ try{ boot(); }catch(e2){ console.error("boot() retry failed:", e2); } }, 150); } }
 if(document.readyState === "loading"){ document.addEventListener("DOMContentLoaded", safeBoot); } else { safeBoot(); }
 </script>
-<script src="sky-glass.js?v=12" defer></script>
-<script src="sky-times.js?v=1" defer></script>
+<script src="sky-glass.js?v=13" defer></script>
+<script src="sky-times.js?v=2" defer></script>
 <script src="sky-airport.js?v=10" defer></script>
 <script src="sky-cams.js?v=8" defer></script>
 <script src="sky-landmarks.js?v=2" defer></script>

@@ -29,8 +29,6 @@
 }
 .vs-bar #sgMenu > a:hover, .vs-bar #sgMenu > button:hover{ background:var(--vs-hover) }
 .sg-menu-sep{ height:1px; margin:5px 8px; background:var(--vs-line) }
-/* night.html rewrites the full-screen button's icon as you toggle it, so the words come from here. */
-.vs-bar #sgMenu #fsBtn{ font-size:0 } .vs-bar #sgMenu #fsBtn > *{ display:none } .vs-bar #sgMenu #fsBtn::after{ content:"Full screen"; font-size:14px }
 :root.sg-menu-open .vs-bar{ z-index:40 }
 @media(max-width:1000px){
   #sgMenu{ right:-50px }

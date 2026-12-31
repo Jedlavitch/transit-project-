@@ -597,7 +597,7 @@
     more.innerHTML = '<button type="button" id="sgMoreBtn" class="vs-btn vs-open" aria-haspopup="menu" aria-expanded="false">More</button><div id="sgMenu" role="menu" hidden></div>';
     gear.parentNode.insertBefore(more, gear);
     var menu = more.querySelector("#sgMenu"), mb = more.querySelector("#sgMoreBtn");
-    [["sgShareBtn", "sgHideBtn", "fsBtn"], ["logBtn", "tourBtn"]].forEach(function (g, gi) {
+    [["sgShareBtn", "sgHideBtn"], ["logBtn", "tourBtn"]].forEach(function (g, gi) {
       if (gi) { var hr = document.createElement("div"); hr.className = "sg-menu-sep"; hr.setAttribute("role", "separator"); menu.appendChild(hr); }
       g.forEach(function (id) { var b = document.getElementById(id); if (b) { b.setAttribute("role", "menuitem"); menu.appendChild(b); } });
     });
