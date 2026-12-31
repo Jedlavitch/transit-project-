@@ -26,7 +26,7 @@
 <script src="wake.js?v=1"></script>
 <script src="config.js?v=2"></script>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
-<link rel="stylesheet" href="plane-map.css?v=3">
+<link rel="stylesheet" href="plane-map.css?v=4">
 </head>
 <body>
 <div id="map" role="region" aria-label="Map of planes in flight"></div>
@@ -50,7 +50,7 @@
   <div class="pl-sys pl-look"><b>Map</b></div>
   <div class="pl-modes pl-look2" role="group" aria-label="Map style"><button type="button" data-look="streets" aria-pressed="true">Streets</button><button type="button" data-look="radar" aria-pressed="false">Radar</button></div>
   <button type="button" id="rainbtn" class="pl-look" aria-pressed="true">Rain on the map</button>
-  <p class="pl-note">The feed updates about every 30 seconds. Between updates, planes are flown along their last heading and speed.</p>
+  <p class="pl-note">The feed updates about every 30 seconds. Between updates, planes are flown along their last heading and speed. Airports in amber have FAA delays.</p>
 </aside>
 <aside class="pl-card" id="card" aria-label="Selected plane or airport" hidden></aside>
 <div id="show" hidden>
@@ -64,7 +64,9 @@
 <p id="status" role="status">Loading planes…</p>
 <script src="plane-radar.js?v=1"></script>
 <script src="view-switch.js?v=1"></script>
-<script src="plane-map.js?v=4"></script>
-<script src="plane-show.js?v=2" defer></script>
+<script src="aircraft-types.js?v=1"></script>
+<script src="faa-status.js?v=1"></script>
+<script src="plane-map.js?v=5"></script>
+<script src="plane-show.js?v=3" defer></script>
 </body>
 </html>

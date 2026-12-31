@@ -218,7 +218,7 @@
     return best;
   }
   function classify(a) {
-    var p = { hex: a.hex, cs: (a.flight || "").trim() || a.r || a.hex, type: a.t || "", desc: a.desc || "",
+    var p = { hex: a.hex, cs: (a.flight || "").trim() || a.r || a.hex, type: window.TBAircraft ? TBAircraft.about(a).name : a.t || "", desc: a.desc || "",
               lat: a.lat, lon: a.lon, gs: a.gs || 0, trk: typeof a.track === "number" ? a.track : (a.true_heading || 0),
               vr: typeof a.baro_rate === "number" ? a.baro_rate : (a.geom_rate || 0) };
     p.ground = a.alt_baro === "ground";
@@ -442,7 +442,8 @@
     if (worst) {
       lvl = worst.sev === 3 ? "stop" : worst.sev === 2 ? "bad" : "minor";
       label = worst.sev === 3 ? (/closed|closure/i.test(worst.e.kind + worst.e.text) ? "Closed" : "Ground stop") : worst.sev === 2 ? "Delays" : "Minor delays";
-      why = [worst.e.text || worst.e.label, worst.e.reason].filter(Boolean).join(" \u2014 ");
+      why = worst.e.text || worst.e.label || "";
+      if (worst.e.reason && why.indexOf(worst.e.reason) < 0) why += (why ? " \u2014 " : "") + worst.e.reason;
     } else if (holding.length >= 3) {
       lvl = "minor"; label = "Holding"; why = holding.length + " planes are circling in holding patterns \u2014 often the first sign of a delay.";
     } else if (around >= 2) {

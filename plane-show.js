@@ -31,6 +31,7 @@
 
   const kt = p => Math.round(p.fix.gs) + " kt", ft = p => (Math.round(p.shown.alt / 100) * 100).toLocaleString() + " ft";
   const over = () => (S.wide ? "within 120 miles of " : "over ") + esc(S.city.name);
+  const kit = p => [p.desc, p.kit.age].filter(Boolean).join(", ");
   const trip = p => { const r = T.routeNow(p); return r ? esc(r.o.city) + " to " + esc(r.d.city) : ""; };
   const chip = t => '<span class="pl-badge" style="background:' + t.fill + ";color:" + t.ink + '">' + esc(t.name) + "</span>";
 
@@ -63,7 +64,7 @@
       text() {
         const p = S.sel; if (!p || !p.shown) return ""; const r = T.routeNow(p), d = r && T.nmLL(p.shown, r.d);
         return '<div class="sh-head">' + T.badge(p) + '<em class="live">' + T.doing(p) + "</em></div><h2>" + (trip(p) || esc(p.cs)) + "</h2>" +
-          "<p>" + (r ? esc(p.cs) + "<i></i>" : "") + esc(p.desc) + '</p><ol class="sh-facts"><li><b>' + (p.fix.ground ? "On the ground" : ft(p)) + "</b></li><li><b>" + kt(p) + "</b></li>" + (d > 5 ? "<li><b>" + Math.round(d).toLocaleString() + " nm to go</b></li>" : "") + "</ol>";
+          "<p>" + (r ? esc(p.cs) + "<i></i>" : "") + esc(kit(p)) + '</p><ol class="sh-facts"><li><b>' + (p.fix.ground ? "On the ground" : ft(p)) + "</b></li><li><b>" + kt(p) + "</b></li>" + (d > 5 ? "<li><b>" + Math.round(d).toLocaleString() + " nm to go</b></li>" : "") + "</ol>";
       }
     },
     airport: {
@@ -74,7 +75,7 @@
       },
       text() {
         const t = T.traffic(this.a), row = (x, end) => { const w = T.whither(x.p); return "<li>" + T.badge(x.p) + "<span>" + esc(w || x.p.cs) + "</span><b>" + end + "</b></li>"; };
-        return "<h2>" + esc(this.a.name.replace(/ International Airport$| Airport$/, "")) + '</h2><p>Looks to be on the way in</p><ol class="sh-next">' + (t.in.slice(0, 4).map(x => row(x, x.min < 1.5 ? "landing" : Math.round(x.min) + " min")).join("") || "<li><span>Nothing just now</span></li>") + "</ol>";
+        return "<h2>" + esc(this.a.name.replace(/ International Airport$| Airport$/, "")) + "</h2>" + T.delaysAt(this.a.iata).slice(0, 1).map(e => '<p class="sh-late">' + esc(e.text) + "</p>").join("") + '<p>Looks to be on the way in</p><ol class="sh-next">' + (t.in.slice(0, 4).map(x => row(x, x.min < 1.5 ? "landing" : Math.round(x.min) + " min")).join("") || "<li><span>Nothing just now</span></li>") + "</ol>";
       }
     },
     records: {                                                          // one plane at a time, ringed on the map
@@ -83,12 +84,13 @@
         const all = flying().filter(p => Date.now() - p.fix.at < 60000), up = all.filter(p => p.shape !== "heli"), top = (l, f) => l.slice().sort((a, b) => f(b) - f(a))[0], far = p => { const r = T.routeNow(p); return r ? T.nmLL(r.o, r.d) : 0; };
         if (up.length < 5) return false; const L = [["Highest right now", top(up, p => p.shown.alt), ft], ["Fastest right now", top(up, p => p.fix.gs), kt], ["Lowest right now", top(up, p => -p.shown.alt), ft]], long = top(up, far);
         if (far(long) > 300) L.push(["Longest trip up there", long, p => Math.round(far(p)).toLocaleString() + " nm"]);
+        const dated = up.filter(p => p.kit.year && p.kit.year < new Date().getFullYear() - 1); if (dated.length > 4) L.push(["Oldest right now", top(dated, p => -p.kit.year), p => "Built " + p.kit.year]);
         const seen = new Set(); this.list = L.filter(x => !seen.has(x[1]) && seen.add(x[1])); this.t = Date.now(); this.secs = this.list.length * this.each / 1000; T.whole(); return true;
       },
       stop() { S.spot = null; },
       text() {
         const x = this.list[Math.min(this.list.length - 1, Math.floor((Date.now() - this.t) / this.each))], p = x[1]; S.spot = p.gone ? null : p; if (!p.shown) return "";
-        return "<p>" + x[0] + '</p><h2 class="sh-num">' + x[2](p) + '</h2><div class="sh-head">' + T.badge(p) + "<em>" + (trip(p) || esc(p.cs)) + "</em></div><p>" + esc(p.desc) + "</p>";
+        return "<p>" + x[0] + '</p><h2 class="sh-num">' + x[2](p) + '</h2><div class="sh-head">' + T.badge(p) + "<em>" + (trip(p) || esc(p.cs)) + "</em></div><p>" + esc(kit(p)) + "</p>";
       }
     },
     side: {                                                             // everything at its real height

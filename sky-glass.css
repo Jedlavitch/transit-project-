@@ -199,6 +199,9 @@
 :root[data-sky-glass] .route .arrow{ color:#00E0C6 }
 :root[data-sky-glass] .route .code{ font-family:var(--mono); color:var(--sg-muted) }
 :root[data-sky-glass] .subcity{ font-family:var(--body); font-weight:400; color:var(--sg-muted) }
+:root[data-sky-glass] .craft{ border-top-color:var(--sg-edge); font-size:calc(var(--fit,1)*clamp(.82rem,min(1.15vw,1.5vh),1rem)) }
+:root[data-sky-glass] .craft b{ color:var(--sg-ink) }
+:root[data-sky-glass] .craft span{ color:var(--sg-muted) }
 :root[data-sky-glass] .dist{ font-family:var(--mono); font-weight:500; color:var(--sg-muted) }
 :root[data-sky-glass] .status{ font-family:var(--mono); font-weight:600; letter-spacing:-.01em }
 :root[data-sky-glass] .status .phase{ color:var(--sg-ink) }

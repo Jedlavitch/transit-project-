@@ -205,7 +205,7 @@
       const f = { lat: a.lat, lon: a.lon, gs: +a.gs || 0, trk, alt: typeof a.alt_baro === "number" ? a.alt_baro : typeof a.alt_geom === "number" ? a.alt_geom : 0, vr: +a.baro_rate || +a.geom_rate || 0, ground, at: t - age - Math.min(60, a.seen_pos || 0) * 1000 };
       let p = S.planes.get(a.hex);
       if (!p) { p = { hex: a.hex, trail: [], hist: [], hdg: trk, born: t, listed: t, seed: parseInt(a.hex.replace(/\W/g, ""), 16) % 1000 }; S.planes.set(a.hex, p); }
-      p.cs = cs || a.r || a.hex.toUpperCase(); p.reg = a.r || ""; p.type = a.t || ""; p.desc = tidyType(a.desc || a.t || ""); p.own = a.ownOp || "";
+      p.cs = cs || a.r || a.hex.toUpperCase(); p.reg = a.r || ""; p.type = a.t || ""; p.kit = TBAircraft.about(a); p.desc = p.kit.name;
       p.shape = shapeOf(a); p.team = teamOf(a, cs); const old = p.fix; takeFix(p, f, t); tookOff(p, old, first);
     });
     if (fresh.length) reach(list);
@@ -240,7 +240,6 @@
     if (f.vr < 400) return;
     p.from = a; if (!first && !p.high && p.shape !== "heli") { p.saidon = false; say("off", p, a); }
   }
-  const tidyType = s => s.replace(/\b(BOEING|AIRBUS|EMBRAER|BOMBARDIER|CESSNA|PIPER|BEECH|GULFSTREAM|DASSAULT|PILATUS|CIRRUS|BELL|SIKORSKY|EUROCOPTER|ROBINSON|AGUSTA|LEONARDO|LEARJET|HONDA|DIAMOND|MOONEY)\b/g, w => w[0] + w.slice(1).toLowerCase()).replace(/\s*\((?:long|short) wing\)/i, "");
   function sample() {                                                       // history for the replay
     const t = Date.now();
     S.planes.forEach(p => {
@@ -283,9 +282,37 @@
       const r = await fetch("https://api.adsbdb.com/v0/callsign/" + encodeURIComponent(p.cs)), j = await r.json().catch(() => ({})), f = j.response && j.response.flightroute;
       if (r.status === 429 || r.status >= 500) { routesRest = Date.now() + 300000; routes.delete(p.cs); return; }
       const end = e => ({ city: e.municipality || e.name, code: e.iata_code || e.icao_code, lat: e.latitude, lon: e.longitude });
-      if (f && f.origin && f.destination && typeof f.origin.latitude === "number" && typeof f.destination.latitude === "number") { routes.set(p.cs, { o: end(f.origin), d: end(f.destination), t: Date.now() }); p.rt = null; keepRoutes(); }
+      if (!(routes.get(p.cs) || {}).sure && f && f.origin && f.destination && typeof f.origin.latitude === "number" && typeof f.destination.latitude === "number") { routes.set(p.cs, { o: end(f.origin), d: end(f.destination), t: Date.now() }); p.rt = null; keepRoutes(); }
       paintCard();
     } catch (_) { setTimeout(() => routes.delete(p.cs), 60000); }
+  }
+
+  /* ---------- timetable (AeroDataBox, through flight-status-worker.js) ---------
+     Lookups are few, so: only for a plane somebody tapped, never in
+     ambient mode, and at most every 30 minutes. The code that lets one of the
+     owner's own screens in arrives once as planes.html#times=CODE. */
+  const times = new Map(); let timesRest = 0;
+  (() => { const m = /[#&]times=([^&]*)/.exec(location.hash); if (!m) return; let c = ""; try { c = decodeURIComponent(m[1]); } catch (_) {} store.set("tb.flightTimes.code", c); history.replaceState(null, "", location.pathname + location.search); })();
+  async function askTimes(p) {
+    const at = String((window.TB_CONFIG || {}).flightStatusUrl || "").replace(/\/+$/, ""), t = Date.now(), had = times.get(p.cs + p.hex);
+    if (!at || S.text || S.replay || t < timesRest || !/^[A-Z]{3}\d/.test(p.cs) || had && t - had.t < 1800000) return;
+    const k = p.cs + p.hex, old = had && had.f; times.set(k, { t, f: old });
+    try {
+      const r = await fetch(at + "/flight?cs=" + encodeURIComponent(p.cs) + "&reg=" + encodeURIComponent(p.reg) + "&hex=" + (/^[0-9a-f]{6}$/i.test(p.hex) ? p.hex : "") + "&air=" + (p.fix.ground ? 0 : 1), { headers: { "X-Screen-Code": store.get("tb.flightTimes.code") || "" } }), j = await r.json();
+      if (!r.ok || !j.ok) { timesRest = Date.now() + (r.status === 401 || j.error === "day" ? 3600000 : 60000); times.delete(k); return; }
+      const f = j.flight, end = e => ({ city: e.city, code: e.code, lat: e.lat, lon: e.lon }); times.set(k, { t, f });
+      if (f && !f.diverted && [f.from, f.to].every(e => e.city && typeof e.lat === "number" && typeof e.lon === "number")) { routes.set(p.cs, { o: end(f.from), d: end(f.to), t, sure: true }); p.rt = null; }        // matched to this very plane, so it beats the callsign lookup
+      if (S.sel === p) paintCard();
+    } catch (_) { timesRest = Date.now() + 60000; times.delete(k); }
+  }
+  const timesOf = p => { const x = times.get(p.cs + p.hex); return x && Date.now() - x.t < 2100000 ? x.f : null; };
+  function timesHTML(f) {
+    if (!f || !f.from.time && !f.to.time) return "";
+    const at = (e, t) => { try { return new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: e.tz || S.city.tz }); } catch (_) { return ""; } };
+    const how = n => n == null ? "" : n > 5 ? (n >= 60 ? spell(n) : n + " min") + " late" : n < -5 ? (n <= -60 ? spell(-n) : -n + " min") + " early" : "On time";
+    const side = (e, did, will, plan) => { if (!e.time) return ""; const moved = e.scheduled && at(e, e.scheduled) !== at(e, e.time), spot = [e.terminal && "Terminal " + e.terminal, e.gate && "Gate " + e.gate].filter(Boolean).join(", ");
+      return "<li><span>" + (!e.live ? plan : e.done ? did : will) + (e.code ? " " + esc(e.code) : "") + "</span><b>" + esc(at(e, e.time)) + (moved ? " <s>" + esc(at(e, e.scheduled)) + "</s>" : "") + "</b>" + (e.late == null ? "" : '<em class="' + (e.late > 15 ? "bad" : e.late > 5 ? "warn" : "good") + '">' + how(e.late) + "</em>") + (spot ? "<span>" + esc(spot) + "</span>" : "") + "</li>"; };
+    return (f.diverted ? '<p class="pl-delay major"><b>Diverted.</b> This flight is going to a different airport.</p>' : "") + '<ol class="pl-cells">' + side(f.from, "Left", "Leaves", "Scheduled from") + side(f.to, "Arrived", "Due", "Scheduled into") + '</ol><p class="pl-by">Local times' + (f.bags && f.to.done ? ", bags at " + esc(f.bags) : "") + ". Flight times from " + '<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a>.</p>';
   }
 
   /* A photo of this very aircraft, as Sky shows. The credit is a condition of use. */
@@ -298,6 +325,18 @@
       if (/^https:/.test(src || "")) out = { src, by: best.photographer || "", link: /^https:/.test(best.link || "") ? best.link : "https://www.planespotters.net/" };
     } catch (_) {}
     if (photos.size > 60) photos.clear(); photos.set(p.hex, out); return out;
+  }
+
+  /* ---------- airport delays (FAA), US airports only --------------------------- */
+  let faa = {}, faaAt = 0;
+  async function askFaa() {
+    if (document.hidden || Date.now() - faaAt < 180000) return; faaAt = Date.now();
+    try { const j = await json("faa-delays.json?t=" + Math.floor(Date.now() / 120000)); faa = j.ok && TBFaa.fresh(j) ? TBFaa.clean(j.airports) : {}; paintDelays(); paintCard(); } catch (_) {}
+  }
+  const delaysAt = code => faa[String(code || "").toUpperCase()] || [];
+  const delayHTML = (code, name) => delaysAt(code).slice(0, 2).map(e => '<p class="pl-delay' + (e.severity === "major" ? " major" : "") + '"><b>' + esc(name || code) + "</b> " + esc(e.text) + "</p>").join("");
+  function paintDelays() {                                                       // late airports are amber on the map
+    const late = Object.keys(faa); try { if (map && !map.lite && map.getLayer("airports")) map.setPaintProperty("airports", "text-color", late.length ? ["match", ["get", "code"], late, "#ffc46b", "#dbe8ff"] : "#dbe8ff"); } catch (_) {}
   }
 
   /* ---------- airports -------------------------------------------------------- */
@@ -415,7 +454,7 @@
     });
   }
   function tuck() { const a = document.querySelector("#map .maplibregl-ctrl-attrib.maplibregl-compact-show"); if (a && S.text && innerWidth < 700) { a.classList.remove("maplibregl-compact-show"); a.removeAttribute("open"); } }     // small screens: the map credit folds to its (i) after a while
-  function dress() { setTimeout(tuck, 8000); plain = null; layAirports(); rain(); names(); }
+  function dress() { setTimeout(tuck, 8000); plain = null; layAirports(); rain(); names(); paintDelays(); }
   let building = Promise.resolve();
   const inTurn = job => (building = building.then(job, job));
   function useLook(look, forNow) {                                              // forNow: this device is struggling, which is not a preference
@@ -694,31 +733,52 @@
     if (ready && $("#replayhint").dataset.wait) $("#replayhint").hidden = true;
     buildGroups();
   }
-  let cardHTML = "";
-  const fact = (k, v) => v ? "<li><span>" + k + "</span><b>" + esc(v) + "</b></li>" : "";
   function doing(p) {
     const f = p.fix, a = p.shown ? p.shown.alt : f.alt; if (f.ground) return f.gs > 40 ? "On the runway" : f.gs > 3 ? "Taxiing" : "Parked";
     const near = nearby().map(x => [nmLL(p.shown || f, x), x]).sort((x, y) => x[0] - y[0])[0], low = near && near[0] < 12 && a - near[1].elev < 4000;
     if (low && f.vr < -250) return "Landing near " + near[1].iata; if (low && f.vr > 400) return "Just left " + near[1].iata;
     return f.vr > 350 ? "Climbing" : f.vr < -350 ? "Descending" : a > 27000 ? "Cruising" : "Level";
   }
+  /* The card is painted in parts, and only a part whose text changed is touched:
+     repainting all of it every second would reload the photo and lose the scroll. */
+  function part(el, html) {
+    if (el.painted === html) return; const had = el.contains(document.activeElement) && document.activeElement.className;
+    el.innerHTML = html; el.painted = html; if (had) { const b = el.getElementsByClassName(had)[0]; if (b) b.focus(); }
+  }
+  const cell = (v, k) => v ? "<li><b>" + esc(v) + "</b><span>" + esc(k) + "</span></li>" : "";
+  const spell = m => m > 90 ? Math.floor(m / 60) + " h " + Math.round(m % 60) + " min" : Math.max(1, Math.round(m)) + " min";
+  function planeParts(p) {
+    const r = routeOf(p), f = p.fix, k = p.kit, d = r && nmLL(p.shown, r.d), v = d > 150 && /jet|heavy/.test(p.shape) ? Math.max(f.gs, 430) : f.gs,          // still climbing: it will not stay this slow
+      eta = r && f.gs > 100 ? d / v * 60 : 0, done = r ? Math.round(100 * (1 - d / (d + nmLL(r.o, p.shown)))) : 0, pic = photos.get(p.hex), years = k.year ? new Date().getFullYear() - k.year : 0;
+    return {
+      photo: pic ? '<img src="' + esc(pic.src) + '" alt="Photo of this aircraft, ' + esc(p.reg || p.cs) + '"><a href="' + esc(pic.link) + '" target="_blank" rel="noopener">© ' + esc(pic.by) + " · planespotters.net</a>" : "",
+      head: '<div class="pl-card-top"><div class="pl-id">' + badge(p) + "<span>" + esc(p.cs) + '</span></div><button type="button" class="pl-x" aria-label="Close">×</button></div>' +
+        "<h2>" + (r ? esc(r.o.city) + ' <i aria-label="to">→</i> ' + esc(r.d.city) : esc(p.cs)) + "</h2>",
+      now: (r && !f.ground ? '<div class="pl-prog" style="--f:' + done + "%;--c:" + p.team.fill + '"></div>' : "") +
+        '<p class="pl-basis live">' + doing(p) + (r && !f.ground ? "<span>" + Math.round(d).toLocaleString() + " nm to go" + (eta && eta < 1200 && !timesOf(p) ? ", about " + spell(eta) : "") + "</span>" : "") + "</p>" +
+        (r ? delayHTML(r.o.code, "At " + r.o.code + ":") + delayHTML(r.d.code, "At " + r.d.code + ":") : p.from ? delayHTML(p.from.iata, "At " + p.from.iata + ":") : ""),
+      times: timesHTML(timesOf(p)),
+      kit: "<h3>" + esc(p.desc || "Aircraft type not given") + "</h3><p>" + [k.kind, p.reg !== p.cs && p.reg].filter(Boolean).map(esc).join(" · ") + '</p><ol class="pl-cells">' +
+        cell(!k.year ? "Not listed" : years < 1 ? "New" : years + (years === 1 ? " year old" : " years old"), k.year ? "Built " + k.year : "Age") + cell(k.engines, "Engines") + cell(k.seats, "Typical seats") + "</ol>",
+      fly: '<ol class="pl-cells">' + cell(f.ground ? "" : (Math.round(p.shown.alt / 100) * 100).toLocaleString() + " ft", "Altitude") + cell(f.gs ? Math.round(f.gs) + " kt" : "", "Speed") + cell(f.gs > 30 ? String(Math.round((p.fix.trk + 360) % 360)).padStart(3, "0") + "°" : "", "Heading") + "</ol>",
+      acts: '<button type="button" class="pl-follow" aria-pressed="' + !!(S.follow || S.boarding) + '">' + (S.follow || S.boarding ? "Stop following" : "Fly along") + "</button>"
+    };
+  }
   function paintCard() {
-    const card = $("#card"); let html = ""; const p = S.sel, close = '<button type="button" class="pl-x" aria-label="Close">×</button>';
+    const card = $("#card"), p = S.sel; let is = "", parts = null;
     if (p && p.shown) {
-      const r = routeOf(p), f = p.fix, d = r && nmLL(p.shown, r.d), v = d > 150 && /jet|heavy/.test(p.shape) ? Math.max(f.gs, 430) : f.gs,          // still climbing: it will not stay this slow
-        eta = r && f.gs > 100 ? d / v * 60 : 0;
-      html = '<div class="pl-card-top"><div>' + badge(p) + "<h2>" + esc(p.cs) + "</h2><p>" + esc(p.desc || "Aircraft type not given") + "</p></div>" + close + "</div>" +
-        (r ? '<p class="pl-route"><b>' + esc(r.o.city) + "</b> to <b>" + esc(r.d.city) + "</b></p>" : "") + '<p class="pl-basis live">' + doing(p) + "</p><ol>" +
-        fact("Altitude", f.ground ? "" : (Math.round(p.shown.alt / 100) * 100).toLocaleString() + " ft") + fact("Speed", f.gs ? Math.round(f.gs) + " kt" : "") + fact("Heading", f.gs > 30 ? String(Math.round((p.fix.trk + 360) % 360)).padStart(3, "0") + "°" : "") +
-        fact("To go", r && !f.ground ? Math.round(d).toLocaleString() + " nm" + (eta && eta < 1200 ? ", about " + (eta > 90 ? Math.floor(eta / 60) + " h " + Math.round(eta % 60) + " min" : Math.max(1, Math.round(eta)) + " min") : "") : "") + fact("Registration", p.reg) + "</ol>" +
-        '<div class="pl-acts"><button type="button" class="pl-follow" aria-pressed="' + !!(S.follow || S.boarding) + '">' + (S.follow || S.boarding ? "Stop following" : "Fly along") + "</button></div>";
+      is = p.hex; parts = planeParts(p);
+      /* ambient mode shows its own */ if (!S.text && !p.asked) { p.asked = true; photo(p).then(() => { if (S.sel === p) paintCard(); }); }
+      askTimes(p);
     } else if (S.airport) {
       const a = S.airport, t = traffic(a), row = (x, end) => '<li><button type="button" data-hex="' + x.p.hex + '">' + badge(x.p) + "<span>" + esc(x.p.cs) + "</span><b>" + end + "</b></button></li>";
-      html = '<div class="pl-card-top"><div><h2>' + esc(a.name) + "</h2><p>" + a.iata + "</p></div>" + close + "</div>" +
+      is = a.icao; parts = { airport: '<div class="pl-card-top"><div><h2>' + esc(a.name) + "</h2><p>" + a.iata + '</p></div><button type="button" class="pl-x" aria-label="Close">×</button></div>' + delayHTML(a.iata, "FAA:") +
         '<h3>Looks to be arriving</h3>' + (t.in.length ? '<ol class="pl-list">' + t.in.slice(0, 6).map(x => row(x, x.min < 1.5 ? "landing" : Math.round(x.min) + " min")).join("") + "</ol>" : '<p class="pl-more">Nothing on the way in right now.</p>') +
-        (t.out.length ? '<h3>Looks to have just left</h3><ol class="pl-list">' + t.out.slice(0, 4).map(x => row(x, Math.round(x.d) + " nm out")).join("") + "</ol>" : "") + '<p class="pl-more"><a href="night.html?airport=' + a.icao + '">Open the airport view</a></p>';
+        (t.out.length ? '<h3>Looks to have just left</h3><ol class="pl-list">' + t.out.slice(0, 4).map(x => row(x, Math.round(x.d) + " nm out")).join("") + "</ol>" : "") + '<p class="pl-more"><a href="night.html?airport=' + a.icao + '">Open the airport view</a></p>' };
     }
-    card.hidden = !html; if (html !== cardHTML) { const had = card.contains(document.activeElement) && document.activeElement.className; card.innerHTML = html; cardHTML = html; if (had) { const b = card.getElementsByClassName(had)[0]; if (b) b.focus(); } }
+    card.hidden = !parts; if (!parts) { card.dataset.is = ""; card.innerHTML = ""; return; }
+    if (card.dataset.is !== is) { card.dataset.is = is; card.innerHTML = Object.keys(parts).map(k => '<div class="pl-' + k + '"></div>').join(""); card.scrollTop = 0; }
+    Object.keys(parts).forEach((k, i) => part(card.children[i], parts[k]));
   }
   function refresh() { if (S.sel && !S.replay) askRoute(S.sel); paintPanel(); paintCard(); }
   function setReplay(on, secs) {
@@ -737,7 +797,7 @@
     S.city = c; S.planes.clear(); seenAt.clear(); S.past = []; S.sel = S.airport = null; S.focus = ""; S.count = null; S.okAt = 0; S.counts = {}; S.fault = ""; S.events = []; S.rings = []; S.tally = null; S.spot = S.journey = null; S.wide = false; S.newsAt = 0; S.startedAt = Date.now(); waitUntil = 0; fails = 0; radius = RADIUS_NM;
     $("#city").value = c.key; if (window.TBViewSwitch) TBViewSwitch(c.key); $("#status").textContent = "Loading planes…"; $("#status").hidden = false; paintCard(); paintLook();
     try {
-      if (!AIRPORTS.length) json("airport-runways.json?v=1").then(j => { AIRPORTS = j.airports; layAirports(); names(); }).catch(() => {});
+      if (!AIRPORTS.length) json("airport-runways.json?v=1").then(j => { AIRPORTS = j.airports; layAirports(); names(); paintDelays(); }).catch(() => {});
       poll(true);                                                                      // the planes need not wait for the streets
       await inTurn(async () => { if (token !== S.token) return; if (map) map.jumpTo(home(c)); else { await makeMap(home(c).center, zoomFor(c.zoom)); wanted = map.lite ? "radar" : "streets"; } });
       if (token !== S.token) return false;
@@ -771,6 +831,7 @@
       else return;
       store.set("tb.planes.off", [...S.off].join("\n")); if (S.sel && hidden(S.sel)) pick(null, null); paintPanel();
     };
+    $("#card").addEventListener("error", e => { if (S.sel && e.target.tagName === "IMG") { photos.set(S.sel.hex, null); paintCard(); } }, true);
     $("#card").onclick = e => {
       const h = e.target.closest("[data-hex]");
       if (h) { const p = S.planes.get(h.dataset.hex); if (p) { pick(p); map.easeTo({ center: [p.shown.lon, p.shown.lat], duration: 1200 }); } }
@@ -782,7 +843,7 @@
     $("#rainbtn").setAttribute("aria-pressed", String(rainOn)); $("#fold").onclick = () => { const o = document.body.classList.toggle("pl-open"); $("#fold").setAttribute("aria-expanded", String(o)); };
     addEventListener("keydown", e => { if (e.key === "Escape") pick(null, null); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden && S.city) { S.planes.forEach(p => { p.shown = null; p.err = null; p.trail = []; }); poll(); } });
-    setInterval(poll, POLL_MS); setInterval(nextRoute, 1500); setInterval(rainTick, 700); setInterval(() => { if (!document.hidden && !S.replay) sample(); }, 8000);
+    askFaa(); setInterval(askFaa, 30000); setInterval(poll, POLL_MS); setInterval(nextRoute, 1500); setInterval(rainTick, 700); setInterval(() => { if (!document.hidden && !S.replay) sample(); }, 8000);
     setInterval(() => {
       if (document.hidden || !S.city) return; $("#clock").textContent = clock(now(), !S.replay);
       if (S.replay && Date.now() - (S.scrubbing || 0) > 400) $("#scrub").value = (now() - S.replayFrom) / (Date.now() - S.replayFrom) * 1000; paintPanel(); paintCard();
@@ -801,6 +862,6 @@
   document.addEventListener("fullscreenchange", paintFs); document.addEventListener("webkitfullscreenchange", paintFs);
   if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) document.documentElement.classList.add("no-fs");
   /* What plane-show.js drives, and handy from the console. */
-  window.TBPlanes = { state: S, home, ownName, names, CITIES, now, open, setReplay, setFollow, pick, askRoute, routeOf, traffic, nearby, whole, zoomFor, clock, badge, esc, store, fullscreen, inFull: () => !!fsEl(), map: () => map, paintLook, doing, hidden, teams, nmLL, routeNow, eventCity, photo, arc, fit, roomSize, paused, whither, rain: on => { rainOn = on; store.set("tb.planes.rain", on ? "on" : "off"); rain(); }, raining: () => rainOn, predict, takeFix, ahead, REPLAY_MIN };
+  window.TBPlanes = { state: S, home, ownName, names, CITIES, now, open, setReplay, setFollow, pick, askRoute, routeOf, traffic, nearby, whole, zoomFor, clock, badge, esc, store, fullscreen, inFull: () => !!fsEl(), map: () => map, paintLook, doing, hidden, teams, nmLL, routeNow, eventCity, photo, arc, fit, roomSize, paused, whither, rain: on => { rainOn = on; store.set("tb.planes.rain", on ? "on" : "off"); rain(); }, raining: () => rainOn, delaysAt, predict, takeFix, ahead, REPLAY_MIN };
   start();
 })();

@@ -7,6 +7,7 @@
      before any other script can start a feed. Deferred would run after the
      page's own inline code had already begun fetching. -->
 <script src="feed-backoff.js?v=1"></script>
+<script src="aircraft-types.js?v=1"></script>
 <!-- Copies the aircraft feed into tb.adsbUrl. Without it this page only had planes
      for someone who had already opened a board in this browser. -->
 <script src="config.js?v=2"></script>
@@ -745,7 +746,7 @@ async function planeSubject(stop, pin){
   return {
     kind:"plane", live:true, city:stop.city, feedLbl:stop.label, ref:{hex:a.hex},
     title: (route&&route.airline&&route.airline.name)||a.ownOp||(a.flight||"").trim()||"Aircraft",
-    sub:[(a.flight||"").trim(), a.desc||a.t, a.r].filter(Boolean).join("  ·  "),
+    sub:[(a.flight||"").trim(), window.TBAircraft?[TBAircraft.about(a).name, TBAircraft.about(a).age].filter(Boolean).join(", "):a.desc||a.t, a.r].filter(Boolean).join("  ·  "),
     oCity: route?(route.origin.municipality||route.origin.iata_code):null,
     dCity: route?(route.destination.municipality||route.destination.iata_code):null,
     subline: route?`${route.origin.iata_code||""} → ${route.destination.iata_code||""}`:(a.ownOp?"":"General aviation"),

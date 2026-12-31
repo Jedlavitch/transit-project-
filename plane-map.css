@@ -21,7 +21,7 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 .pl-line{min-width:28px;min-height:28px;padding:2px 9px;border:1.5px solid var(--c);border-radius:14px;background:var(--c);color:var(--i);font-size:12px;font-weight:650;text-align:left}
 .pl-line[aria-pressed=false]{background:transparent;color:var(--muted);border-color:#3a4860}
 .pl-note{margin:16px 0 0;font-size:12px;color:var(--muted)}
-.pl-card{left:calc(318px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:310px;max-width:calc(100vw - 28px)}
+.pl-card{left:calc(318px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:310px;max-width:calc(100vw - 28px);max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);overflow:auto}
 .pl-card-top{display:flex;align-items:flex-start;gap:10px}.pl-card-top>div{flex:1;min-width:0}.pl-card h2{margin:0;font-size:17px;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere}.pl-card-top p{margin:2px 0 0;color:var(--muted);font-size:13px}
 .pl-badge{flex:none;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 9px;border-radius:12px;font-size:12px;font-weight:700}
 .pl-x{flex:none;width:32px;height:32px;margin:-6px -6px 0 0;border:0;background:none;color:var(--muted);font-size:22px;line-height:1}
@@ -106,3 +106,27 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 .pl-views a{flex:1;display:flex;align-items:center;justify-content:center;min-height:40px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--muted);text-decoration:none}
 .pl-views a:hover{color:var(--ink)}.pl-views a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:#79a9ff}
 @media(max-width:760px){.pl-views{margin:4px 0 8px}.pl-views a{min-height:44px}.maplibregl-ctrl-top-right{top:162px}}
+
+/* The selected plane: its photo, the trip, then the aircraft, then the flying. */
+.pl-card{width:340px;background:#101927}
+.pl-photo:empty{display:none}.pl-photo{position:relative;margin:-14px -14px 12px;background:#0a111c}
+.pl-photo img{display:block;width:100%;height:170px;object-fit:cover;object-position:50% 55%;border-radius:11px 11px 0 0}
+.pl-card .pl-photo a{position:absolute;right:8px;bottom:8px;max-width:calc(100% - 16px);padding:2px 7px;border-radius:5px;background:#0a111cd9;color:#dbe5f7;font-size:11px;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pl-card .pl-photo a:hover{text-decoration:underline}
+.pl-head .pl-card-top{align-items:center}.pl-id{display:flex;align-items:center;gap:8px}.pl-id span:last-child{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}.pl-head .pl-x{margin:-6px -8px -6px 0}
+.pl-head h2{margin-top:8px;font-size:20px;line-height:1.2;letter-spacing:-.02em;text-wrap:balance}.pl-head h2 i{font-style:normal;font-weight:400;color:var(--muted)}
+.pl-prog{height:4px;margin-top:11px;border-radius:2px;background:linear-gradient(90deg,var(--c) var(--f),#2a3850 var(--f))}
+.pl-now .pl-basis{display:flex;justify-content:space-between;gap:12px;margin-top:8px}.pl-basis span{color:var(--muted);text-align:right}
+.pl-kit{margin-top:14px;padding-top:13px;border-top:1px solid var(--line)}.pl-kit h3{margin:0;font-size:16px;line-height:1.3;font-weight:650;color:var(--ink)}.pl-kit p{margin:1px 0 0;color:var(--muted);font-size:13px}.pl-kit p:empty{display:none}
+.pl-card .pl-cells{display:flex;gap:12px;margin-top:11px}.pl-card .pl-cells li{flex:1 1 0;display:block;min-width:0;padding:0;border:0}.pl-card .pl-cells li:first-child{flex-grow:1.25}
+.pl-card .pl-cells b{display:block;font-size:15px;line-height:1.3;white-space:nowrap}.pl-card .pl-cells li span{display:block;color:var(--muted);font-size:12px}
+.pl-delay{margin:9px 0 0;padding:7px 10px;border-radius:7px;background:#2b2415;color:#f0dcb4;font-size:13px;line-height:1.4}.pl-delay.major{background:#3a1d20;color:#ffd0cb}.pl-delay b{font-weight:650}
+.pl-fly{margin-top:13px;padding-top:2px;border-top:1px solid var(--line)}.pl-acts .pl-follow{margin-top:14px}
+@media(max-width:760px){.pl-card{width:auto;max-height:52vh}.pl-photo img{height:112px}}
+@media(max-height:620px){.pl-photo img{height:110px}}
+#shCaption .sh-late{color:var(--old)}
+
+/* Scheduled and actual times */
+.pl-times:empty{display:none}.pl-times{margin-top:14px;padding-top:2px;border-top:1px solid var(--line)}.pl-card .pl-times li{flex:1 1 0}
+.pl-times b s{margin-left:3px;font-size:11px;font-weight:400;color:var(--muted)}.pl-card .pl-times li b{font-size:17px}
+.pl-times em{display:block;font-style:normal;font-size:13px;font-weight:600}.pl-times em.good{color:var(--live)}.pl-times em.warn{color:var(--old)}.pl-times em.bad{color:#ff9d92}
+.pl-by{margin:8px 0 0;font-size:11px;color:var(--muted)}
