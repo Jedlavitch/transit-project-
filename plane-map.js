@@ -288,31 +288,42 @@
   }
 
   /* ---------- timetable (AeroDataBox, through flight-status-worker.js) ---------
-     Lookups are few, so: only for a plane somebody tapped, never in
-     ambient mode, and at most every 30 minutes. The code that lets one of the
-     owner's own screens in arrives once as planes.html#times=CODE. */
-  const times = new Map(); let timesRest = 0;
-  (() => { const m = /[#&]times=([^&]*)/.exec(location.hash); if (!m) return; let c = ""; try { c = decodeURIComponent(m[1]); } catch (_) {} store.set("tb.flightTimes.code", c); history.replaceState(null, "", location.pathname + location.search); })();
+     The Worker answers from whole airport boards it keeps, so tapping is free. It
+     needs to know whose board to read: the ends of the route, or the airports
+     nearby when the route is not known. Never asked in ambient mode. */
+  const times = new Map(); let timesRest = 0; store.set("tb.flightTimes.code", "");
+  const boardsFor = p => { const r = routeOf(p), of = c => AIRPORTS.find(a => c && (a.iata === c || a.icao === c)), ends = r ? [of(r.d.code), of(r.o.code)] : [];
+    const near = p.shown.alt < 20000 ? AIRPORTS.map(a => [nmLL(p.shown, a), a]).filter(x => x[0] < 60).sort((x, y) => x[0] - y[0]).slice(0, 3).map(x => x[1]) : [];          // the route on file can be wrong
+    return [...new Set([...ends, ...near].filter(Boolean).map(a => a.icao))].join(); };
   async function askTimes(p) {
     const at = String((window.TB_CONFIG || {}).flightStatusUrl || "").replace(/\/+$/, ""), t = Date.now(), had = times.get(p.cs + p.hex);
     if (!at || S.text || S.replay || t < timesRest || !/^[A-Z]{3}\d/.test(p.cs) || had && t - had.t < 1800000) return;
+    if (!(routes.get(p.cs) || {}).o && t - (p.tapAt || 0) < 3000) return;          // give the route a moment to arrive
     const k = p.cs + p.hex, old = had && had.f; times.set(k, { t, f: old });
     try {
-      const r = await fetch(at + "/flight?cs=" + encodeURIComponent(p.cs) + "&reg=" + encodeURIComponent(p.reg) + "&hex=" + (/^[0-9a-f]{6}$/i.test(p.hex) ? p.hex : "") + "&air=" + (p.fix.ground ? 0 : 1), { headers: { "X-Screen-Code": store.get("tb.flightTimes.code") || "" } }), j = await r.json();
-      if (!r.ok || !j.ok) { timesRest = Date.now() + (r.status === 401 || j.error === "day" ? 3600000 : 60000); times.delete(k); return; }
-      const f = j.flight, end = e => ({ city: e.city, code: e.code, lat: e.lat, lon: e.lon }); times.set(k, { t, f });
+      const r = await fetch(at + "/flight?cs=" + encodeURIComponent(p.cs) + "&reg=" + encodeURIComponent(p.reg) + "&hex=" + (/^[0-9a-f]{6}$/i.test(p.hex) ? p.hex : "") + "&air=" + (p.fix.ground ? 0 : 1) + "&ap=" + boardsFor(p)), j = await r.json();
+      if (!r.ok || !j.ok) { timesRest = Date.now() + (j.error === "busy" ? 8000 : 60000); times.delete(k); return; }
+      const f = j.flight, end = e => ({ city: e.city, code: e.code, lat: e.lat, lon: e.lon }); times.set(k, { t, f, at: j.at || t });
       if (f && !f.diverted && [f.from, f.to].every(e => e.city && typeof e.lat === "number" && typeof e.lon === "number")) { routes.set(p.cs, { o: end(f.from), d: end(f.to), t, sure: true }); p.rt = null; }        // matched to this very plane, so it beats the callsign lookup
       if (S.sel === p) paintCard();
     } catch (_) { timesRest = Date.now() + 60000; times.delete(k); }
   }
   const timesOf = p => { const x = times.get(p.cs + p.hex); return x && Date.now() - x.t < 2100000 ? x.f : null; };
+  /* A board can be hours old, but where the plane is now is not: in the air and
+     past the climb, the distance left gives a better arrival. 12 minutes covers
+     the approach and the taxi in. Marked "about", to the nearest 5 minutes. */
+  function dueNow(p, f, eta) {
+    const x = times.get(p.cs + p.hex), e = f && f.to; if (!e || !e.scheduled || !eta || eta > 1200 || p.fix.ground || f.diverted || p.shown.alt < 18000 || e.live && Date.now() - x.at < 1500000) return f;
+    const time = Math.round((Date.now() + (eta + 12) * 60000) / 300000) * 300000, late = Math.round((time - e.scheduled) / 60000); if (Math.abs(late) > 360) return f;
+    return { ...f, to: { ...e, time, late, live: true, done: false, guess: true } };
+  }
   function timesHTML(f) {
     if (!f || !f.from.time && !f.to.time) return "";
     const at = (e, t) => { try { return new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: e.tz || S.city.tz }); } catch (_) { return ""; } };
     const how = n => n == null ? "" : n > 5 ? (n >= 60 ? spell(n) : n + " min") + " late" : n < -5 ? (n <= -60 ? spell(-n) : -n + " min") + " early" : "On time";
-    const side = (e, did, will, plan) => { if (!e.time) return ""; const moved = e.scheduled && at(e, e.scheduled) !== at(e, e.time), spot = [e.terminal && "Terminal " + e.terminal, e.gate && "Gate " + e.gate].filter(Boolean).join(", ");
-      return "<li><span>" + (!e.live ? plan : e.done ? did : will) + (e.code ? " " + esc(e.code) : "") + "</span><b>" + esc(at(e, e.time)) + (moved ? " <s>" + esc(at(e, e.scheduled)) + "</s>" : "") + "</b>" + (e.late == null ? "" : '<em class="' + (e.late > 15 ? "bad" : e.late > 5 ? "warn" : "good") + '">' + how(e.late) + "</em>") + (spot ? "<span>" + esc(spot) + "</span>" : "") + "</li>"; };
-    return (f.diverted ? '<p class="pl-delay major"><b>Diverted.</b> This flight is going to a different airport.</p>' : "") + '<ol class="pl-cells">' + side(f.from, "Left", "Leaves", "Scheduled from") + side(f.to, "Arrived", "Due", "Scheduled into") + '</ol><p class="pl-by">Local times' + (f.bags && f.to.done ? ", bags at " + esc(f.bags) : "") + ". Flight times from " + '<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a>.</p>';
+    const side = (e, did, will, plan) => { if (!e.time) return ""; const moved = e.scheduled && (e.guess ? Math.abs(e.late) > 5 : at(e, e.scheduled) !== at(e, e.time)), spot = [e.terminal && "Terminal " + e.terminal, e.gate && "Gate " + e.gate].filter(Boolean).join(", ");
+      return "<li><span>" + (!e.live ? plan : e.done ? did : e.guess ? "Due about" : will) + (e.code ? " " + esc(e.code) : "") + "</span><b>" + esc(at(e, e.time)) + (moved ? " <s>" + esc(at(e, e.scheduled)) + "</s>" : "") + "</b>" + (e.late == null ? "" : '<em class="' + (e.late > 15 ? "bad" : e.late > 5 ? "warn" : "good") + '">' + how(e.late) + "</em>") + (spot ? "<span>" + esc(spot) + "</span>" : "") + "</li>"; };
+    return (f.diverted ? '<p class="pl-delay major"><b>Diverted.</b> This flight is going to a different airport.</p>' : "") + '<ol class="pl-cells">' + side(f.from, "Left", "Leaves", "Scheduled from") + side(f.to, "Arrived", "Due", "Scheduled into") + '</ol><p class="pl-by">Local times' + (f.bags && f.to.done ? ", bags at " + esc(f.bags) : "") + (f.to.guess ? ", arrival estimated from where the plane is now" : "") + ". Flight times from " + '<a href="https://aerodatabox.com/" target="_blank" rel="noopener">AeroDataBox</a>.</p>';
   }
 
   /* A photo of this very aircraft, as Sky shows. The credit is a condition of use. */
@@ -693,7 +704,7 @@
   /* ---------- picking things ------------------------------------------------ */
   function planeAt(p) { let best = null, near = 22; drawn.forEach(x => { const m = Math.hypot(x.x - p.x, x.y - p.y) - 4 * x.s; if (m < near) { near = m; best = x.p; } }); return S.replay ? null : best; }
   function airportAt(p) { let best = null, near = 26; AIRPORTS.forEach(a => { const q = map.project([a.lon, a.lat]), m = Math.min(Math.hypot(q.x - p.x, q.y - p.y), Math.hypot(q.x - p.x, q.y + 20 - p.y)); if (m < near) { near = m; best = a; } }); return best; }
-  function pick(p, a) { if (p !== S.sel) setFollow(false); S.sel = p || null; S.airport = p ? null : a || null; if (p) askRoute(p); paintCard(); }
+  function pick(p, a) { if (p !== S.sel) setFollow(false); S.sel = p || null; S.airport = p ? null : a || null; if (p) { p.tapAt = Date.now(); askRoute(p); } paintCard(); }
   const room = () => innerWidth <= 760 && !document.body.classList.contains("showing") ? { top: 110, bottom: innerHeight * .42, left: 0, right: 0 } : ({ top: Math.min(innerHeight * .28, 220), bottom: 0, left: !document.body.classList.contains("showing") ? (innerWidth > 1000 ? 320 : 0) : S.scale > 1.1 && innerWidth > innerHeight ? innerWidth * .3 : 0, right: 0 });
   let settle = 0;
   function setFollow(on, zoom) {
@@ -757,7 +768,7 @@
       now: (r && !f.ground ? '<div class="pl-prog" style="--f:' + done + "%;--c:" + p.team.fill + '"></div>' : "") +
         '<p class="pl-basis live">' + doing(p) + (r && !f.ground ? "<span>" + Math.round(d).toLocaleString() + " nm to go" + (eta && eta < 1200 && !timesOf(p) ? ", about " + spell(eta) : "") + "</span>" : "") + "</p>" +
         (r ? delayHTML(r.o.code, "At " + r.o.code + ":") + delayHTML(r.d.code, "At " + r.d.code + ":") : p.from ? delayHTML(p.from.iata, "At " + p.from.iata + ":") : ""),
-      times: timesHTML(timesOf(p)),
+      times: timesHTML(dueNow(p, timesOf(p), eta)),
       kit: "<h3>" + esc(p.desc || "Aircraft type not given") + "</h3><p>" + [k.kind, p.reg !== p.cs && p.reg].filter(Boolean).map(esc).join(" · ") + '</p><ol class="pl-cells">' +
         cell(!k.year ? "Not listed" : years < 1 ? "New" : years + (years === 1 ? " year old" : " years old"), k.year ? "Built " + k.year : "Age") + cell(k.engines, "Engines") + cell(k.seats, "Typical seats") + "</ol>",
       fly: '<ol class="pl-cells">' + cell(f.ground ? "" : (Math.round(p.shown.alt / 100) * 100).toLocaleString() + " ft", "Altitude") + cell(f.gs ? Math.round(f.gs) + " kt" : "", "Speed") + cell(f.gs > 30 ? String(Math.round((p.fix.trk + 360) % 360)).padStart(3, "0") + "°" : "", "Heading") + "</ol>",
