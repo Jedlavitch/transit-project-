@@ -125,7 +125,7 @@ async function ask(env, path) {
 async function refresh(env, ap, old, now) {
   if (await env.STORE.get("busy:" + ap)) return null;
   await env.STORE.put("busy:" + ap, "1", { expirationTtl: 60 });
-  if (!await spend(env, now)) return null;
+  if (!await spend(env, now)) return null;                                          // spent: not trouble, just no newer board today
   let j; try { j = await ask(env, "/flights/airports/icao/" + ap + "?offsetMinutes=-180&durationMinutes=720&direction=Both&withLeg=true&withCancelled=true&withCodeshared=false&withCargo=true&withPrivate=false&withLocation=false"); }
   catch (e) { await env.STORE.put("busy:" + ap, "1", { expirationTtl: 600 }); throw e; }
   const legs = [].concat(j && j.departures || [], j && j.arrivals || []).map(f => trim(f, ap)), b = { at: now, legs: merge(legs, old && old.legs, now) };
@@ -157,7 +157,7 @@ export default {
       const fresh = a => boards[a] && now - boards[a].at < keep;
       for (const a of aps) if (fresh(a)) { const f = look(boards[a]); if (f) return answer(f, boards[a].at); }
       for (const a of aps) if (!fresh(a)) {
-        try { const b = await refresh(env, a, boards[a], now); if (b) boards[a] = b; else if (!boards[a]) trouble = "busy"; } catch (e) { trouble = String(e.message || e); }
+        try { const b = await refresh(env, a, boards[a], now); if (b) boards[a] = b; else if (!boards[a] && used < max(env)) trouble = "busy"; } catch (e) { trouble = String(e.message || e); }
         const f = look(boards[a]); if (f) return answer(f, boards[a].at);
       }
       /* Not found. Many airlines, most in Europe, fly under a radio name unlike the

@@ -292,24 +292,24 @@
      The Worker answers from whole airport boards it keeps, so tapping is free. It
      needs to know whose board to read: the ends of the route, or the airports
      nearby when the route is not known. Never asked in ambient mode. */
-  const times = new Map(); let timesRest = 0; store.set("tb.flightTimes.code", "");
+  const times = new Map(); store.set("tb.flightTimes.code", "");
   const boardsFor = p => { const r = routeOf(p), of = c => AIRPORTS.find(a => c && (a.iata === c || a.icao === c)), ends = r ? [of(r.d.code), of(r.o.code)] : [];
     const near = !r || p.shown.alt < 20000 ? AIRPORTS.map(a => [nmLL(p.shown, a), a]).filter(x => x[0] < (r ? 60 : 200)).sort((x, y) => x[0] - y[0]).slice(0, r ? 3 : 12).map(x => x[1]) : [];          // the route on file can be wrong
     return [...new Set([...ends, ...near].filter(Boolean).map(a => a.icao))].join(); };
   async function askTimes(p) {
     const at = String((window.TB_CONFIG || {}).flightStatusUrl || "").replace(/\/+$/, ""), t = Date.now(), had = times.get(p.cs + p.hex);
-    if (!at || S.text || S.replay || t < timesRest || !/^[A-Z]{3}\d/.test(p.cs) || had && t - had.t < 1800000) return;
+    if (!at || S.text || S.replay || !/^[A-Z]{3}\d/.test(p.cs) || had && t - had.t < 1800000) return;
     if (!(routes.get(p.cs) || {}).o && t - (p.tapAt || 0) < 3000) return;          // give the route a moment to arrive
     const k = p.cs + p.hex, old = had && had.f; times.set(k, { t, f: old });
     try {
       const r = await fetch(at + "/flight?cs=" + encodeURIComponent(p.cs) + "&reg=" + encodeURIComponent(p.reg) + "&hex=" + (/^[0-9a-f]{6}$/i.test(p.hex) ? p.hex : "") + "&air=" + (p.fix.ground ? 0 : 1) + "&ap=" + boardsFor(p)), j = await r.json();
-      if (!r.ok || !j.ok) { timesRest = Date.now() + (j.error === "busy" ? 8000 : 60000); times.delete(k); return; }
+      if (!r.ok || !j.ok) { times.set(k, { t: Date.now() - 1800000 + (j.error === "busy" ? 8000 : 60000), f: old, at: had && had.at }); return; }          // ask again for this plane soon; others need not wait
       const f = j.flight, end = e => ({ city: e.city, code: e.code, lat: e.lat, lon: e.lon });
       if (f) [f.from, f.to].forEach(e => { const a = typeof e.lat !== "number" && AIRPORTS.find(x => x.iata === e.code); if (a) { e.lat = a.lat; e.lon = a.lon; } });          // a board leaves out where its own airport is
       times.set(k, { t, f, at: j.at || t });
       if (f && !f.diverted && [f.from, f.to].every(e => e.city && typeof e.lat === "number" && typeof e.lon === "number")) { routes.set(p.cs, { o: end(f.from), d: end(f.to), t, sure: true }); p.rt = null; }        // matched to this very plane, so it beats the callsign lookup
       if (S.sel === p) paintCard();
-    } catch (_) { timesRest = Date.now() + 60000; times.delete(k); }
+    } catch (_) { times.set(k, { t: Date.now() - 1800000 + 15000, f: old, at: had && had.at }); }
   }
   const timesOf = p => { const x = times.get(p.cs + p.hex); return x && Date.now() - x.t < 2100000 ? x.f : null; };
   /* A board can be hours old, but where the plane is now is not: in the air and
