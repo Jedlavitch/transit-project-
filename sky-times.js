@@ -23,7 +23,7 @@
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
 
   /* ---- times ---- */
-  var HALF = 1800000, SETTLE = 5000, got = {}, rest = 0, timer = 0, since = { k: "", t: 0 };
+  var HALF = 1800000, SETTLE = 5000, got = {}, timer = 0, since = { k: "", t: 0 };
   // Airports the Worker keeps boards for, by the code Sky knows them by.
   var EU = { FRA: "EDDF", CGN: "EDDK", DUS: "EDDL", MUC: "EDDM", STR: "EDDS", LHR: "EGLL", AMS: "EHAM", CDG: "LFPG", BSL: "LFSB", FCO: "LIRF", CIA: "LIRA", ZRH: "LSZH" };
   var US = " DCA IAD BWI PHL JFK LGA EWR ISP BOS PVD BDL ABE ACY MDT RIC ORF ATL CLT MIA MCO ORD MDW DFW DEN SEA LAX BUR LGB ONT SNA SFO OAK SJC ";
@@ -47,20 +47,21 @@
     if (since.k !== k) since = { k: k, t: now };
     clearTimeout(timer);
     if (had && now - had.t < HALF) return;
-    timer = setTimeout(function () { ask(k); }, Math.max(rest - now, since.t + SETTLE - now, 0));
+    timer = setTimeout(function () { ask(k); }, Math.max(since.t + SETTLE - now, 0));
   }
   function ask(k) {
     var s = window.__lastSubject; if (!s || key(s) !== k || document.hidden) return;
     var ap = boards(s); if (!ap.length) { got[k] = { t: Date.now(), f: null }; return; }
-    var old = got[k]; got[k] = { t: Date.now(), at: old && old.at, f: old && old.f };
+    var old = got[k], again = function (ms) { got[k] = { t: Date.now() - HALF + ms, at: old && old.at, f: old && old.f }; };      // ask again for this plane soon; others need not wait
+    got[k] = { t: Date.now(), at: old && old.at, f: old && old.f };
     fetch(base() + "/flight?cs=" + encodeURIComponent(s.callsign) + "&reg=" + encodeURIComponent(s.reg || "") + "&hex=" + (/^[0-9a-f]{6}$/i.test(s.hex) ? s.hex : "") + "&air=" + (s.altFt == null ? 0 : 1) + "&ap=" + ap.join())
       .then(function (r) { return r.json().then(function (j) {
-        if (!r.ok || !j.ok) { rest = Date.now() + (j.error === "busy" ? 8000 : 60000); delete got[k]; return; }
+        if (!r.ok || !j.ok) { again(j.error === "busy" ? 8000 : 60000); return; }
         got[k] = { t: Date.now(), at: j.at || Date.now(), f: j.flight };
         var n = Object.keys(got); if (n.length > 80) delete got[n[0]];
         if (window.__lastSubject && key(window.__lastSubject) === k && !settle(window.__lastSubject, j.flight)) paint(window.__lastSubject);
       }); })
-      .catch(function () { rest = Date.now() + 60000; delete got[k]; });
+      .catch(function () { again(15000); });
   }
   /* The times are matched to this very aircraft; the route on the card is looked up
      by callsign and can be another day's. Where they disagree the matched one wins. */

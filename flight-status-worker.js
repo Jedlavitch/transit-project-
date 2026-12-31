@@ -91,7 +91,7 @@ export function trim(f, own) {
   const end = e => { e = e || {}; const x = e.airport || {}, me = !x.iata && !x.icao; return {
     airport: me ? { iata: AP[own][2] || own.slice(1), icao: own, municipalityName: AP[own][0], timeZone: AP[own][1] } : { iata: x.iata, icao: x.icao, municipalityName: x.municipalityName || x.shortName || x.name, timeZone: x.timeZone, location: x.location },
     scheduledTime: t(e.scheduledTime), revisedTime: t(e.revisedTime), runwayTime: t(e.runwayTime), terminal: e.terminal, gate: e.gate, baggageBelt: e.baggageBelt }; };
-  return { cs: tail(f.callSign) || (f.airline && f.airline.icao && num ? tail(f.airline.icao + num[1]) : ""), status: f.status, aircraft: { reg: a.reg, modeS: a.modeS }, departure: end(f.departure), arrival: end(f.arrival) };
+  return { radio: !!f.callSign, cs: tail(f.callSign) || (f.airline && f.airline.icao && num ? tail(f.airline.icao + num[1]) : ""), status: f.status, aircraft: { reg: a.reg, modeS: a.modeS }, departure: end(f.departure), arrival: end(f.arrival) };
 }
 /* This plane on a board. By callsign first. A board can be hours old and the
    aircraft swapped since, so a lone leg whose clock fits is taken as well. By tail
@@ -125,11 +125,16 @@ async function ask(env, path) {
 async function refresh(env, ap, old, now) {
   if (await env.STORE.get("busy:" + ap)) return null;
   await env.STORE.put("busy:" + ap, "1", { expirationTtl: 60 });
-  if (!await spend(env, now)) return null;
+  if (!await spend(env, now)) return null;                                          // spent: not trouble, just no newer board today
   let j; try { j = await ask(env, "/flights/airports/icao/" + ap + "?offsetMinutes=-180&durationMinutes=720&direction=Both&withLeg=true&withCancelled=true&withCodeshared=false&withCargo=true&withPrivate=false&withLocation=false"); }
   catch (e) { await env.STORE.put("busy:" + ap, "1", { expirationTtl: 600 }); throw e; }
   const legs = [].concat(j && j.departures || [], j && j.arrivals || []).map(f => trim(f, ap)), b = { at: now, legs: merge(legs, old && old.legs, now) };
   await env.STORE.put("board:" + ap, JSON.stringify(b), { expirationTtl: 86400 }); return b;
+}
+
+/* What each kept board holds: minutes old, flights, how many name the radio callsign, how many the tail. */
+async function state(env, now) {
+  const o = {}; for (const a of Object.keys(AP)) { try { const t = await env.STORE.get("board:" + a), b = t && JSON.parse(t); if (b) o[a] = [Math.round((now - b.at) / 60000), b.legs.length, b.legs.filter(l => l.radio).length, b.legs.filter(l => l.aircraft.reg || l.aircraft.modeS).length]; } catch (_) {} } return o;
 }
 
 export default {
@@ -137,7 +142,7 @@ export default {
     const url = new URL(req.url), origin = req.headers.get("Origin") || "", now = Date.now();
     if (req.method === "OPTIONS") return reply({}, 200, origin);
     if (req.method !== "GET") return reply({ ok: false, error: "GET only" }, 405, origin);
-    if (url.pathname === "/health") { let used = null; try { used = Number(await env.STORE.get("used:" + dayOf(now))) || 0; } catch (_) {} return reply({ ok: true, key: !!env.AERODATABOX_KEY, store: !!env.STORE, used, max: max(env), airports: pro(env) ? "all" : HOME.join() }, 200, origin); }
+    if (url.pathname === "/health") { let used = null; try { used = Number(await env.STORE.get("used:" + dayOf(now))) || 0; } catch (_) {} return reply({ ok: true, key: !!env.AERODATABOX_KEY, store: !!env.STORE, used, max: max(env), airports: pro(env) ? "all" : HOME.join(), ...(url.searchParams.get("boards") ? { boards: await state(env, now) } : {}) }, 200, origin); }
     if (url.pathname !== "/flight") return reply({ ok: false, error: "not found" }, 404, origin);
     if (!allowed(origin)) return reply({ ok: false, error: "not from here" }, 403, origin);
     if (!env.AERODATABOX_KEY || !env.STORE) return reply({ ok: false, error: "not set up" }, 503, origin);
@@ -147,14 +152,19 @@ export default {
     const aps = [...new Set(q("ap").split(","))].filter(a => Object.hasOwn(AP, a) && (pro(env) || HOME.includes(a))).slice(0, 3), boards = {}; let trouble = "";
     const answer = (f, at) => reply({ ok: true, flight: slim(f, air, now), at }, 200, origin), look = b => b && onBoard(b.legs, cs, reg, hex, air, now);
     try {
-      const used = Number(await env.STORE.get("used:" + dayOf(now))) || 0, keep = !pro(env) ? 11 * H : used < max(env) / 2 ? 3 * H : 7 * H;
+      const used = Number(await env.STORE.get("used:" + dayOf(now))) || 0, calm = pro(env) && used < 10 + max(env) * (now % 86400000) / 86400000, keep = !pro(env) ? 11 * H : calm ? 3 * H : 7 * H;          // calm: today's share is lasting
       for (const a of aps) { const t = await env.STORE.get("board:" + a); boards[a] = t ? JSON.parse(t) : null; }
       const fresh = a => boards[a] && now - boards[a].at < keep;
       for (const a of aps) if (fresh(a)) { const f = look(boards[a]); if (f) return answer(f, boards[a].at); }
       for (const a of aps) if (!fresh(a)) {
-        try { const b = await refresh(env, a, boards[a], now); if (b) boards[a] = b; else if (!boards[a]) trouble = "busy"; } catch (e) { trouble = String(e.message || e); }
+        try { const b = await refresh(env, a, boards[a], now); if (b) boards[a] = b; else if (!boards[a] && used < max(env)) trouble = "busy"; } catch (e) { trouble = String(e.message || e); }
         const f = look(boards[a]); if (f) return answer(f, boards[a].at);
       }
+      /* Not found. Many airlines, most in Europe, fly under a radio name unlike the
+         flight number, and a board learns it (and the tail) only near departure. A
+         newer board costs the same as looking up this one flight and helps everybody. */
+      const old = calm && aps.find(a => boards[a] && now - boards[a].at > 40 * 60000);
+      if (old) { try { const b = await refresh(env, old, boards[old], now); if (b) boards[old] = b; } catch (_) {} const f = look(boards[old]); if (f) return answer(f, boards[old].at); }
       if (pro(env)) {
         const key = "f:" + cs + ":" + (hex || reg) + ":" + (air ? 1 : 0), had = await env.STORE.get(key); if (had) return reply(JSON.parse(had), 200, origin);
         if (await spend(env, now, true)) {
