@@ -294,7 +294,7 @@
      nearby when the route is not known. Never asked in ambient mode. */
   const times = new Map(); let timesRest = 0; store.set("tb.flightTimes.code", "");
   const boardsFor = p => { const r = routeOf(p), of = c => AIRPORTS.find(a => c && (a.iata === c || a.icao === c)), ends = r ? [of(r.d.code), of(r.o.code)] : [];
-    const near = !r || p.shown.alt < 20000 ? AIRPORTS.map(a => [nmLL(p.shown, a), a]).filter(x => x[0] < (r ? 60 : 120)).sort((x, y) => x[0] - y[0]).slice(0, 3).map(x => x[1]) : [];          // the route on file can be wrong
+    const near = !r || p.shown.alt < 20000 ? AIRPORTS.map(a => [nmLL(p.shown, a), a]).filter(x => x[0] < (r ? 60 : 200)).sort((x, y) => x[0] - y[0]).slice(0, r ? 3 : 12).map(x => x[1]) : [];          // the route on file can be wrong
     return [...new Set([...ends, ...near].filter(Boolean).map(a => a.icao))].join(); };
   async function askTimes(p) {
     const at = String((window.TB_CONFIG || {}).flightStatusUrl || "").replace(/\/+$/, ""), t = Date.now(), had = times.get(p.cs + p.hex);
